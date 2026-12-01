@@ -1,6 +1,8 @@
 package com.buas.build
 
 import groovy.json.JsonSlurper
+import com.buas.Params
+import com.buas.Settings
 import com.buas.vcs.Git
 import com.buas.vcs.Perforce
 
@@ -92,10 +94,10 @@ class CMake implements Serializable {
 
     private String fetchFileContent(String path, Map overrides) {
         def content = ''
-        steps.node('Windows') {
+        steps.node(Settings.agent) {
             content = fetchFromVcs(path, overrides)
             if (!content) {
-                steps.ws("C:\\Jenkins\\${steps.env.JOB_NAME}") {
+                steps.ws(Settings.workspace(steps)) {
                     if (steps.fileExists(path)) {
                         content = steps.readFile(file: path, encoding: 'UTF-8').trim()
                     }
@@ -106,25 +108,25 @@ class CMake implements Serializable {
     }
 
     private String fetchFromVcs(String path, Map overrides) {
-        def prev = steps.params ?: [:]
+        def p = new Params(steps, overrides)
 
-        def repoUrl = overrides.GIT_REPO_URL ?: prev.GIT_REPO_URL ?: ''
+        def repoUrl = p.value('GIT_REPO_URL', '')
         if (repoUrl) {
             return new Git(steps).fetchFile(
                 path:          path,
                 url:           repoUrl,
-                credentialsId: overrides.GIT_CREDENTIALS_ID ?: prev.GIT_CREDENTIALS_ID ?: '',
-                branch:        overrides.GIT_BRANCH ?: prev.GIT_BRANCH ?: 'main'
+                credentialsId: p.value('GIT_CREDENTIALS_ID', ''),
+                branch:        p.value('GIT_BRANCH', '') ?: 'main'
             )
         }
 
-        def p4Cred = overrides.P4_CREDENTIAL ?: prev.P4_CREDENTIAL ?: ''
+        def p4Cred = p.value('P4_CREDENTIAL', '')
         if (p4Cred) {
             return new Perforce(steps).fetchFile(
                 path:       path,
                 credential: p4Cred,
-                host:       overrides.P4_HOST ?: prev.P4_HOST ?: '',
-                workspace:  overrides.P4_WORKSPACE ?: prev.P4_WORKSPACE ?: ''
+                host:       p.value('P4_HOST', ''),
+                workspace:  p.value('P4_WORKSPACE', '')
             )
         }
 
@@ -211,11 +213,6 @@ class CMake implements Serializable {
         return steps.bat(label: args.label, script: script, returnStdout: returnStdout)
     }
 
-    private static List<String> reorderChoices(List<String> choices, String previous) {
-        if (!previous || !choices.contains(previous)) return choices
-        return [previous] + choices.findAll { it != previous }
-    }
-
     boolean hasPresets() {
         return presets.buildPresets as boolean
     }
@@ -225,95 +222,74 @@ class CMake implements Serializable {
     }
 
     def buildPipelineParams(Map overrides = [:]) {
-        def prev = steps.params ?: [:]
-        def sourceDir = overrides.CMAKE_SOURCE_DIR ?: prev.CMAKE_SOURCE_DIR ?: '.'
+        def p = new Params(steps, overrides)
+        def sourceDir = p.value('CMAKE_SOURCE_DIR', '') ?: '.'
 
         discoverPresets(sourceDir, overrides)
 
         def paramList = [
-            steps.string(name: 'CMAKE_SOURCE_DIR', defaultValue: sourceDir,
-                   description: 'Path to CMakeLists.txt directory')
+            p.str('CMAKE_SOURCE_DIR', '.', 'Path to CMakeLists.txt directory')
         ]
 
         if (hasPresets()) {
-            paramList << steps.choice(name: 'CMAKE_BUILD_PRESET',
-                choices: reorderChoices(presets.buildPresets, prev.CMAKE_BUILD_PRESET),
-                description: 'CMake build preset (from CMakePresets.json)')
+            paramList << p.choice('CMAKE_BUILD_PRESET', presets.buildPresets,
+                'CMake build preset (from CMakePresets.json)')
         } else {
             paramList.addAll([
-                steps.string(name: 'CMAKE_BUILD_DIR', defaultValue: overrides.CMAKE_BUILD_DIR ?: prev.CMAKE_BUILD_DIR ?: 'build',
-                       description: 'Build output directory'),
-                steps.choice(name: 'CMAKE_GENERATOR',
-                       choices: reorderChoices(overrides.CMAKE_GENERATOR_CHOICES ?: ['Ninja', 'Visual Studio 18 2026', 'Visual Studio 17 2022', 'Visual Studio 16 2019', 'Unix Makefiles'], prev.CMAKE_GENERATOR),
-                       description: 'CMake generator'),
-                steps.choice(name: 'CMAKE_CONFIG',
-                       choices: reorderChoices(overrides.CMAKE_CONFIG_CHOICES ?: ['Debug', 'Release', 'RelWithDebInfo', 'MinSizeRel'], prev.CMAKE_CONFIG),
-                       description: 'Build configuration'),
-                steps.choice(name: 'CMAKE_PLATFORM',
-                       choices: reorderChoices(overrides.CMAKE_PLATFORM_CHOICES ?: ['x64', 'Win32', 'ARM64'], prev.CMAKE_PLATFORM),
-                       description: 'Target platform')
+                p.str('CMAKE_BUILD_DIR', 'build', 'Build output directory'),
+                p.choice('CMAKE_GENERATOR',
+                    ['Ninja', 'Visual Studio 18 2026', 'Visual Studio 17 2022', 'Visual Studio 16 2019', 'Unix Makefiles'],
+                    'CMake generator'),
+                p.choice('CMAKE_CONFIG', ['Debug', 'Release', 'RelWithDebInfo', 'MinSizeRel'], 'Build configuration'),
+                p.choice('CMAKE_PLATFORM', ['x64', 'Win32', 'ARM64'], 'Target platform')
             ])
         }
 
         paramList.addAll([
-            steps.string(name: 'CMAKE_ARGS', defaultValue: overrides.CMAKE_ARGS ?: prev.CMAKE_ARGS ?: '',
-                   description: 'Additional CMake configure arguments'),
-            steps.string(name: 'CMAKE_BUILD_ARGS', defaultValue: overrides.CMAKE_BUILD_ARGS ?: prev.CMAKE_BUILD_ARGS ?: '',
-                   description: 'Additional CMake build arguments')
+            p.str('CMAKE_ARGS', '', 'Additional CMake configure arguments'),
+            p.str('CMAKE_BUILD_ARGS', '', 'Additional CMake build arguments')
         ])
 
         return paramList
     }
 
     def testPipelineParams(Map overrides = [:]) {
-        def prev = steps.params ?: [:]
+        def p = new Params(steps, overrides)
         if (!presets.buildPresets && !presets.testPresets) {
-            def sourceDir = overrides.CMAKE_SOURCE_DIR ?: prev.CMAKE_SOURCE_DIR ?: '.'
-            discoverPresets(sourceDir, overrides)
+            discoverPresets(p.value('CMAKE_SOURCE_DIR', '') ?: '.', overrides)
         }
         if (presets.testPresets) {
             return [
-                steps.choice(name: 'CMAKE_TEST_PRESET',
-                    choices: reorderChoices(presets.testPresets, prev.CMAKE_TEST_PRESET),
-                    description: 'CTest preset (from CMakePresets.json)')
+                p.choice('CMAKE_TEST_PRESET', presets.testPresets, 'CTest preset (from CMakePresets.json)')
             ]
         }
         return []
     }
 
     def packagePipelineParams(Map overrides = [:]) {
-        def prev = steps.params ?: [:]
+        def p = new Params(steps, overrides)
         if (!presets.buildPresets && !presets.packagePresets) {
-            def sourceDir = overrides.CMAKE_SOURCE_DIR ?: prev.CMAKE_SOURCE_DIR ?: '.'
-            discoverPresets(sourceDir, overrides)
+            discoverPresets(p.value('CMAKE_SOURCE_DIR', '') ?: '.', overrides)
         }
         if (presets.packagePresets) {
             return [
-                steps.choice(name: 'CMAKE_PACKAGE_PRESET',
-                    choices: reorderChoices(presets.packagePresets, prev.CMAKE_PACKAGE_PRESET),
-                    description: 'CPack preset (from CMakePresets.json)')
+                p.choice('CMAKE_PACKAGE_PRESET', presets.packagePresets, 'CPack preset (from CMakePresets.json)')
             ]
         }
         return [
-            steps.choice(name: 'CMAKE_CPACK_GENERATOR',
-                choices: reorderChoices(['ZIP', 'NSIS', 'WIX', 'NuGet', '7Z', 'TGZ'], prev.CMAKE_CPACK_GENERATOR),
-                description: 'CPack generator'),
-            steps.string(name: 'CMAKE_CPACK_ARGS', defaultValue: prev.CMAKE_CPACK_ARGS ?: '',
-                description: 'Additional CPack arguments')
+            p.choice('CMAKE_CPACK_GENERATOR', ['ZIP', 'NSIS', 'WIX', 'NuGet', '7Z', 'TGZ'], 'CPack generator'),
+            p.str('CMAKE_CPACK_ARGS', '', 'Additional CPack arguments')
         ]
     }
 
     def workflowPipelineParams(Map overrides = [:]) {
-        def prev = steps.params ?: [:]
+        def p = new Params(steps, overrides)
         if (!presets.buildPresets && !presets.workflowPresets) {
-            def sourceDir = overrides.CMAKE_SOURCE_DIR ?: prev.CMAKE_SOURCE_DIR ?: '.'
-            discoverPresets(sourceDir, overrides)
+            discoverPresets(p.value('CMAKE_SOURCE_DIR', '') ?: '.', overrides)
         }
         if (!presets.workflowPresets) return []
         return [
-            steps.choice(name: 'CMAKE_WORKFLOW_PRESET',
-                choices: reorderChoices(presets.workflowPresets, prev.CMAKE_WORKFLOW_PRESET),
-                description: 'CMake workflow preset (from CMakePresets.json)')
+            p.choice('CMAKE_WORKFLOW_PRESET', presets.workflowPresets, 'CMake workflow preset (from CMakePresets.json)')
         ]
     }
 
@@ -351,6 +327,70 @@ class CMake implements Serializable {
             ctx.cmakeBuildDir = params.CMAKE_BUILD_DIR
         }
         ctx.buildEngine = 'CMake'
+    }
+
+    def executeTest(Map params, Map ctx) {
+        def resultsDir = "${steps.env.WORKSPACE}\\TestResults"
+        steps.bat(label: "Create test results directory", script: "if not exist \"${resultsDir}\" mkdir \"${resultsDir}\"")
+
+        if (params.CMAKE_TEST_PRESET) {
+            // Configure and build for the test preset if its configure preset
+            // differs from what was already built
+            def testConfigPreset = getTestConfigurePreset(params.CMAKE_TEST_PRESET)
+            def buildConfigPreset = ctx.cmakeBuildPreset ? getBuildConfigurePreset(ctx.cmakeBuildPreset) : null
+            if (testConfigPreset && testConfigPreset != buildConfigPreset) {
+                configureAndBuildForTest(preset: params.CMAKE_TEST_PRESET)
+            }
+            testWithPreset(
+                preset: params.CMAKE_TEST_PRESET,
+                resultsFile: "${resultsDir}\\ctest_results.xml"
+            )
+        } else {
+            if (!ctx.buildEngine) {
+                steps.error "cmake.test() requires cmake.build() or cmake.workflow() to run first"
+            }
+            def buildDir = ctx.cmakeBuildDir ?: params.CMAKE_BUILD_DIR ?: 'build'
+            def buildConfig = ctx.buildConfig ?: params.CMAKE_CONFIG ?: 'Debug'
+            def result = steps.bat(label: "Run CTest",
+                script: "cd /d \"${buildDir}\" && ctest -C ${buildConfig} --output-on-failure --output-junit \"${resultsDir}\\ctest_results.xml\"",
+                returnStatus: true)
+            if (result != 0) {
+                steps.unstable "Some CTest tests did not pass!"
+            }
+        }
+        steps.junit testResults: 'TestResults/ctest_results.xml', allowEmptyResults: true
+    }
+
+    def executePack(Map params, Map ctx) {
+        if (params.CMAKE_PACKAGE_PRESET) {
+            // Configure+build if not already done for this configure preset
+            def packConfigPreset = getPackageConfigurePreset(params.CMAKE_PACKAGE_PRESET)
+            def buildConfigPreset = ctx.cmakeBuildPreset ? getBuildConfigurePreset(ctx.cmakeBuildPreset) : null
+            if (packConfigPreset && packConfigPreset != buildConfigPreset) {
+                configureAndBuildForPack(preset: params.CMAKE_PACKAGE_PRESET)
+            }
+            ctx.outputDir = packageWithPreset(preset: params.CMAKE_PACKAGE_PRESET)
+        } else {
+            if (!ctx.buildEngine) {
+                steps.error "cmake.pack() requires cmake.build() to run first when not using presets"
+            }
+            def buildDir = ctx.cmakeBuildDir ?: params.CMAKE_BUILD_DIR ?: 'build'
+            def buildConfig = ctx.buildConfig ?: params.CMAKE_CONFIG ?: 'Debug'
+            ctx.outputDir = pack(
+                buildDir:  buildDir,
+                config:    buildConfig,
+                generator: params.CMAKE_CPACK_GENERATOR,
+                args:      params.CMAKE_CPACK_ARGS
+            )
+        }
+    }
+
+    def executeWorkflow(Map params, Map ctx) {
+        def packagePath = workflowWithPreset(preset: params.CMAKE_WORKFLOW_PRESET)
+        ctx.buildEngine = 'CMake'
+        if (packagePath) {
+            ctx.outputDir = packagePath
+        }
     }
 
     // -- Preset-based methods --

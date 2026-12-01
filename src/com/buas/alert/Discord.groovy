@@ -1,5 +1,6 @@
 package com.buas.alert
 
+import com.buas.Params
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 
@@ -15,10 +16,9 @@ class Discord implements Serializable {
     }
 
     def pipelineParams(Map overrides = [:]) {
-        def prev = steps.params ?: [:]
+        def p = new Params(steps, overrides)
         return [
-            steps.string(name: 'DISCORD_WEBHOOK', defaultValue: overrides.DISCORD_WEBHOOK ?: prev.DISCORD_WEBHOOK ?: '',
-                   description: 'Discord webhook URL')
+            p.str('DISCORD_WEBHOOK', '', 'Discord webhook URL')
         ]
     }
 

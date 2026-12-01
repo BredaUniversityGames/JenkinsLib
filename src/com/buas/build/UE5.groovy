@@ -1,5 +1,6 @@
 package com.buas.build
 
+import com.buas.Params
 import groovy.json.JsonSlurper
 import groovy.xml.MarkupBuilder
 
@@ -15,44 +16,40 @@ class UE5 implements Serializable {
     }
 
     def pipelineParams(Map overrides = [:]) {
-        def prev = steps.params ?: [:]
-        def engineParam = engineVersionParam(overrides, prev)
+        def p = new Params(steps, overrides)
         return [
-            steps.string(name: 'UE5_PROJECT_PATH', defaultValue: overrides.UE5_PROJECT_PATH ?: prev.UE5_PROJECT_PATH ?: '',
-                   description: 'Relative path to .uproject file (from workspace root)'),
-            engineParam,
-            steps.choice(name: 'UE5_BUILD_METHOD',
-                   choices: reorderChoices(overrides.UE5_BUILD_METHOD_CHOICES ?: ['Blueprint', 'Precompiled', 'Custom'], prev.UE5_BUILD_METHOD),
-                   description: 'UE5 build method'),
-            steps.string(name: 'UE5_CUSTOM_FLAGS',
-                   defaultValue: overrides.UE5_CUSTOM_FLAGS ?: prev.UE5_CUSTOM_FLAGS ?: '-Cook -Allmaps -Build -Stage -Pak -Rocket -Prereqs -Package',
-                   description: 'Custom RunUAT flags (only for Custom build method)'),
-            steps.choice(name: 'UE5_BUILD_CONFIG',
-                   choices: reorderChoices(overrides.UE5_BUILD_CONFIG_CHOICES ?: ['Development', 'Shipping', 'DebugGame', 'Debug', 'Test'], prev.UE5_BUILD_CONFIG),
-                   description: 'Build configuration'),
-            steps.choice(name: 'UE5_BUILD_PLATFORM',
-                   choices: reorderChoices(overrides.UE5_BUILD_PLATFORM_CHOICES ?: ['Win64', 'Linux', 'PS5'], prev.UE5_BUILD_PLATFORM),
-                   description: 'Target platform'),
-            steps.booleanParam(name: 'UE5_MATCH_BUILD_ID', defaultValue: overrides.UE5_MATCH_BUILD_ID ?: prev.UE5_MATCH_BUILD_ID ?: false,
-                         description: 'Patch project plugin BuildIds to match the engine (required for precompiled engines)'),
-            steps.booleanParam(name: 'UE5_CLEAN_BUILD', defaultValue: overrides.UE5_CLEAN_BUILD ?: prev.UE5_CLEAN_BUILD ?: false,
-                         description: 'Force a clean build (removes intermediate files before building)')
+            p.str('UE5_PROJECT_PATH', '', 'Relative path to .uproject file (from workspace root)'),
+            engineVersionParam(p),
+            p.choice('UE5_BUILD_METHOD', ['Blueprint', 'Precompiled', 'Custom'], 'UE5 build method'),
+            p.str('UE5_CUSTOM_FLAGS', '-Cook -Allmaps -Build -Stage -Pak -Rocket -Prereqs -Package',
+                'Custom RunUAT flags (only for Custom build method)'),
+            p.choice('UE5_BUILD_CONFIG', ['Development', 'Shipping', 'DebugGame', 'Debug', 'Test'], 'Build configuration'),
+            p.choice('UE5_BUILD_PLATFORM', ['Win64', 'Linux', 'PS5'], 'Target platform'),
+            p.bool('UE5_MATCH_BUILD_ID', false,
+                'Patch project plugin BuildIds to match the engine (required for precompiled engines)'),
+            p.bool('UE5_CLEAN_BUILD', false, 'Force a clean build (removes intermediate files before building)')
         ]
     }
 
-    private def engineVersionParam(Map overrides, Map prev) {
+    def testPipelineParams(Map overrides = [:]) {
+        def p = new Params(steps, overrides)
+        return [
+            p.choice('UE5_TEST_MODE', ['RunAll', 'RunNamed', 'RunFiltered'], 'UE5 test execution mode'),
+            p.str('UE5_TEST_NAMES', '', 'Semicolon-separated test names (for RunNamed mode)'),
+            p.choice('UE5_TEST_FILTER', ['Product', 'Smoke', 'Engine', 'Stress', 'Perf'],
+                'Test filter category (for RunFiltered mode)')
+        ]
+    }
+
+    private def engineVersionParam(Params p) {
         def engineRoot = steps.env.UE5_ENGINE_ROOT
         if (engineRoot) {
             def versions = detectEngines(engineRoot)
             if (versions) {
-                return steps.choice(name: 'UE5_ENGINE_VERSION',
-                       choices: reorderChoices(versions, prev.UE5_ENGINE_VERSION),
-                       description: "Detected UE5 versions in ${engineRoot}")
+                return p.choice('UE5_ENGINE_VERSION', versions, "Detected UE5 versions in ${engineRoot}")
             }
         }
-        return steps.string(name: 'UE5_ENGINE_VERSION',
-               defaultValue: overrides.UE5_ENGINE_VERSION ?: prev.UE5_ENGINE_VERSION ?: '',
-               description: 'UE5 engine version (e.g. 5.3). Set UE5_ENGINE_ROOT env var on the node.')
+        return p.str('UE5_ENGINE_VERSION', '', 'UE5 engine version (e.g. 5.3). Set UE5_ENGINE_ROOT env var on the node.')
     }
 
     @NonCPS
@@ -95,13 +92,6 @@ class UE5 implements Serializable {
                      "Expected one of: ${candidates.collect { "${engineRoot}\\${it}" }.join(', ')}. " +
                      "Ask an administrator to install UE ${version} on this node.")
         return null
-    }
-
-    private static List reorderChoices(List choices, def current) {
-        if (current && choices.contains(current)) {
-            return [current] + (choices - current)
-        }
-        return choices
     }
 
     def execute(Map params, Map ctx) {
@@ -209,6 +199,25 @@ Get-ChildItem -Path $projectDir -Recurse -Filter 'UnrealEditor.modules' |
 
 Write-Output "Patched $count .modules file(s)"
 ''')
+    }
+
+    def executeTest(Map params, Map ctx) {
+        runTests(
+            engineRoot: ctx.engineRoot ?: params.UE5_ENGINE_ROOT,
+            project:    ctx.projectPath ?: params.UE5_PROJECT_PATH,
+            mode:       params.UE5_TEST_MODE,
+            testNames:  params.UE5_TEST_NAMES,
+            testFilter: params.UE5_TEST_FILTER,
+            config:     ctx.buildConfig ?: params.UE5_BUILD_CONFIG,
+            platform:   ctx.buildPlatform ?: params.UE5_BUILD_PLATFORM
+        )
+
+        def testJson = getTestResults()
+        def junitXml = getJUnitXMLFromJSON(testJson)
+        steps.writeFile file: 'Logs/UnitTestsReport/junit.xml', text: junitXml
+        steps.junit testResults: 'Logs/UnitTestsReport/junit.xml', allowEmptyResults: true
+
+        ctx.testResults = testJson
     }
 
     def runTests(Map config) {

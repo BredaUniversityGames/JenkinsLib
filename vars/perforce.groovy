@@ -2,8 +2,7 @@
  * Perforce/Helix Core module.
  * Usage: perforce.sync()
  *
- * Direct-use methods are available after registration:
- * perforce.createTicket(), perforce.getLatestChangelist(), etc.
+ * Direct-use methods: perforce.createTicket(), perforce.getLatestChangelist(), etc.
  */
 
 import groovy.transform.Field
@@ -12,21 +11,27 @@ import com.buas.vcs.Perforce
 
 @Field def _impl = null
 
+private def getImpl() {
+    if (_impl == null) {
+        _impl = new Perforce(this)
+    }
+    return _impl
+}
+
 def sync(Map overrides = [:]) {
-    _impl = new Perforce(this)
+    def impl = getImpl()
     ModuleRegistry.register(
         category: 'vcs',
-        name: 'P4 Sync',
-        params: _impl.pipelineParams(overrides),
-        execute: { params, ctx -> _impl.execute(params, ctx) },
-        hasCleanup: true,
-        cleanup: { params, ctx -> _impl.executeCleanup(params, ctx) }
+        name:     'P4 Sync',
+        params:   impl.pipelineParams(overrides),
+        execute:  { params, ctx -> impl.execute(params, ctx) },
+        cleanup:  { params, ctx -> impl.executeCleanup(params, ctx) }
     )
 }
 
 // Direct-use methods
-def createTicket(Map config) { return _impl.createTicket(config) }
-def getLatestChangelist(Map config) { return _impl.getLatestChangelist(config) }
-def unshelve(Map config) { _impl.unshelve(config) }
-def getChangelistDescription(Map config) { return _impl.getChangelistDescription(config) }
-def publish(Map config) { _impl.publish(config) }
+def createTicket(Map config) { return getImpl().createTicket(config) }
+def getLatestChangelist(Map config) { return getImpl().getLatestChangelist(config) }
+def unshelve(Map config) { getImpl().unshelve(config) }
+def getChangelistDescription(Map config) { return getImpl().getChangelistDescription(config) }
+def publish(Map config) { getImpl().publish(config) }

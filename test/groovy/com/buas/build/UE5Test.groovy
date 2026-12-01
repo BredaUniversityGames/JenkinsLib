@@ -32,14 +32,6 @@ class UE5Test {
         ue5 = new UE5(steps)
     }
 
-    // ── reorderChoices ──
-
-    @Test
-    void movesCurrentChoiceToTheFront() {
-        assert UE5.reorderChoices(['Win64', 'Linux', 'PS5'], 'PS5') == ['PS5', 'Win64', 'Linux']
-        assert UE5.reorderChoices(['Win64', 'Linux'], 'Mac') == ['Win64', 'Linux']
-    }
-
     // ── JUnit conversion ──
 
     private Node junit() {

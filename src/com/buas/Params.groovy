@@ -1,0 +1,80 @@
+package com.buas
+
+/**
+ * Builds the pipeline parameters a module declares.
+ *
+ * A parameter's default is, in order:
+ *   1. the override passed to the module, e.g. perforce.sync(P4_HOST: 'ssl:host:1666')
+ *   2. the value the previous build used
+ *   3. the module's own default
+ *
+ * Only a missing (null) value falls through to the next one, so an override
+ * or previous value of false or '' is kept.
+ *
+ * A choice parameter takes its list from an override named <NAME>_CHOICES
+ * (e.g. UE5_BUILD_PLATFORM_CHOICES: ['Win64', 'Linux']) and moves the
+ * previous build's value to the top, where Jenkins treats it as the default.
+ *
+ * Usage, in a module's pipelineParams(overrides):
+ *   def p = new Params(steps, overrides)
+ *   return [
+ *       p.str('P4_HOST', 'ssl:perforce.example.com:1666', 'Perforce server host'),
+ *       p.choice('UE5_BUILD_CONFIG', ['Development', 'Shipping'], 'Build configuration'),
+ *   ]
+ */
+class Params implements Serializable {
+    private final def steps
+    private final Map overrides
+    private final Map previous
+
+    Params(steps, Map overrides) {
+        this.steps = steps
+        this.overrides = overrides ?: [:]
+        this.previous = steps.params ?: [:]
+    }
+
+    /** The override, else the previous build's value, else the fallback. */
+    def value(String name, fallback = null) {
+        if (overrides[name] != null) {
+            return overrides[name]
+        }
+        if (previous[name] != null) {
+            return previous[name]
+        }
+        return fallback
+    }
+
+    def str(String name, String fallback, String description) {
+        return steps.string(name: name, defaultValue: value(name, fallback), description: description)
+    }
+
+    def bool(String name, boolean fallback, String description) {
+        return steps.booleanParam(name: name, defaultValue: value(name, fallback), description: description)
+    }
+
+    def choice(String name, List choices, String description) {
+        def list = overrides[name + '_CHOICES'] ?: choices
+        return steps.choice(name: name, choices: reorderChoices(list, previous[name]), description: description)
+    }
+
+    /**
+     * A credentials parameter. `required` is only passed to Jenkins when given,
+     * so the parameter keeps Jenkins' own default otherwise.
+     */
+    def cred(String name, String credentialType, String description, Boolean required = null) {
+        def args = [name: name, defaultValue: value(name, ''), credentialType: credentialType, description: description]
+        if (required != null) {
+            args.required = required
+        }
+        return steps.credentials(args)
+    }
+
+    /** Moves `previous` to the top of `choices`, if it's one of them. */
+    @NonCPS
+    static List reorderChoices(List choices, previous) {
+        if (previous == null || !choices.contains(previous)) {
+            return choices
+        }
+        return [previous] + choices.findAll { it != previous }
+    }
+}

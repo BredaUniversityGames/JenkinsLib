@@ -1,5 +1,6 @@
 package com.buas.review
 
+import com.buas.Params
 import groovy.json.JsonSlurper
 
 /**
@@ -13,12 +14,10 @@ class Swarm implements Serializable {
     }
 
     def pipelineParams(Map overrides = [:]) {
-        def prev = steps.params ?: [:]
+        def p = new Params(steps, overrides)
         return [
-            steps.string(name: 'SWARM_URL', defaultValue: overrides.SWARM_URL ?: prev.SWARM_URL ?: '',
-                   description: 'Swarm server URL'),
-            steps.string(name: 'SWARM_USER', defaultValue: overrides.SWARM_USER ?: prev.SWARM_USER ?: '',
-                   description: 'Swarm user ID')
+            p.str('SWARM_URL', '', 'Swarm server URL'),
+            p.str('SWARM_USER', '', 'Swarm user ID')
         ]
     }
 

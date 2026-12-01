@@ -1,5 +1,7 @@
 package com.buas.deploy
 
+import com.buas.Params
+
 /**
  * GitHub Release deployment.
  * Computes the next semver tag from git history, generates a changelog
@@ -19,33 +21,21 @@ class GitHub implements Serializable {
     }
 
     def versionPipelineParams(Map overrides = [:]) {
-        def prev = steps.params ?: [:]
+        def p = new Params(steps, overrides)
         return [
-            steps.credentials(name: 'GH_CREDENTIALS_ID',
-                defaultValue: overrides.GH_CREDENTIALS_ID ?: prev.GH_CREDENTIALS_ID ?: '',
-                credentialType: 'com.cloudbees.plugins.credentials.common.StandardCredentials',
-                description: 'Jenkins credential for GitHub (Username with password — same as GIT_CREDENTIALS_ID)'),
-            steps.choice(name: 'GH_VERSION_BUMP',
-                choices: reorderChoices(['patch', 'minor', 'major'], prev.GH_VERSION_BUMP),
-                description: 'Which semver component to increment')
+            p.cred('GH_CREDENTIALS_ID', 'com.cloudbees.plugins.credentials.common.StandardCredentials',
+                'Jenkins credential for GitHub (Username with password — same as GIT_CREDENTIALS_ID)'),
+            p.choice('GH_VERSION_BUMP', ['patch', 'minor', 'major'], 'Which semver component to increment')
         ]
     }
 
     def releasePipelineParams(Map overrides = [:]) {
-        def prev = steps.params ?: [:]
+        def p = new Params(steps, overrides)
         return [
-            steps.string(name: 'GH_RELEASE_ASSETS',
-                defaultValue: overrides.GH_RELEASE_ASSETS ?: prev.GH_RELEASE_ASSETS ?: '*.zip',
-                description: 'Glob pattern for files to attach to the release'),
-            steps.string(name: 'GH_RELEASE_NAME',
-                defaultValue: overrides.GH_RELEASE_NAME ?: prev.GH_RELEASE_NAME ?: 'Release ${VERSION}',
-                description: 'Release title (use ${VERSION} as placeholder)'),
-            steps.booleanParam(name: 'GH_RELEASE_DRAFT',
-                defaultValue: overrides.GH_RELEASE_DRAFT ?: prev.GH_RELEASE_DRAFT ?: false,
-                description: 'Create as draft release'),
-            steps.booleanParam(name: 'GH_RELEASE_PRERELEASE',
-                defaultValue: overrides.GH_RELEASE_PRERELEASE ?: prev.GH_RELEASE_PRERELEASE ?: false,
-                description: 'Mark as pre-release')
+            p.str('GH_RELEASE_ASSETS', '*.zip', 'Glob pattern for files to attach to the release'),
+            p.str('GH_RELEASE_NAME', 'Release ${VERSION}', 'Release title (use ${VERSION} as placeholder)'),
+            p.bool('GH_RELEASE_DRAFT', false, 'Create as draft release'),
+            p.bool('GH_RELEASE_PRERELEASE', false, 'Mark as pre-release')
         ]
     }
 
@@ -214,10 +204,5 @@ class GitHub implements Serializable {
         }
 
         return "v${major}.${minor}.${patch}"
-    }
-
-    private static List<String> reorderChoices(List<String> choices, String previous) {
-        if (!previous || !choices.contains(previous)) return choices
-        return [previous] + choices.findAll { it != previous }
     }
 }

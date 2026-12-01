@@ -1,5 +1,7 @@
 package com.buas.build
 
+import com.buas.Params
+
 /**
  * Zip packaging module.
  * Creates a ZIP archive from a source directory without requiring CPack
@@ -19,14 +21,12 @@ class Zip implements Serializable {
     }
 
     def pipelineParams(Map overrides = [:]) {
-        def prev = steps.params ?: [:]
+        def p = new Params(steps, overrides)
         return [
-            steps.string(name: 'ZIP_SOURCE_DIR',
-                defaultValue: overrides.ZIP_SOURCE_DIR ?: prev.ZIP_SOURCE_DIR ?: '',
-                description: 'Directory to zip (supports ${PARAM} placeholders, e.g. build/${CMAKE_BUILD_PRESET}/bin/game)'),
-            steps.string(name: 'ZIP_ARCHIVE_NAME',
-                defaultValue: overrides.ZIP_ARCHIVE_NAME ?: prev.ZIP_ARCHIVE_NAME ?: '',
-                description: 'Output archive name without extension (supports ${PARAM} placeholders, default: source directory name)')
+            p.str('ZIP_SOURCE_DIR', '',
+                'Directory to zip (supports ${PARAM} placeholders, e.g. build/${CMAKE_BUILD_PRESET}/bin/game)'),
+            p.str('ZIP_ARCHIVE_NAME', '',
+                'Output archive name without extension (supports ${PARAM} placeholders, default: source directory name)')
         ]
     }
 

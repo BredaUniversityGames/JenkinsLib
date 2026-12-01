@@ -56,4 +56,43 @@ class ModuleRegistryTest {
         assert ModuleRegistry.pop() == []
         assert ModuleRegistry.drain() == []
     }
+
+    @Test
+    void isCollectingBetweenBeginAndDrain() {
+        assert !ModuleRegistry.isCollecting()
+        ModuleRegistry.begin()
+        assert ModuleRegistry.isCollecting()
+        ModuleRegistry.drain()
+        assert !ModuleRegistry.isCollecting()
+    }
+
+    @Test
+    void beginDropsLeftoversFromAnEarlierRun() {
+        ModuleRegistry.register(name: 'stale')
+        ModuleRegistry.push()
+        ModuleRegistry.register(name: 'stale-inner')
+
+        ModuleRegistry.begin()
+        ModuleRegistry.register(name: 'fresh')
+
+        assert ModuleRegistry.drain()*.name == ['fresh']
+    }
+
+    @Test
+    void hasCleanupFollowsCleanupClosureUnlessGiven() {
+        ModuleRegistry.register(name: 'plain')
+        ModuleRegistry.register(name: 'withCleanup', cleanup: { p, c -> })
+        ModuleRegistry.register(name: 'explicit', hasCleanup: true)
+
+        assert ModuleRegistry.drain()*.hasCleanup == [false, true, true]
+    }
+
+    @Test
+    void registerCopiesTheConfig() {
+        def config = [name: 'a']
+        ModuleRegistry.register(config)
+        config.name = 'changed'
+
+        assert ModuleRegistry.drain()*.name == ['a']
+    }
 }

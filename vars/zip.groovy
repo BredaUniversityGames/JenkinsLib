@@ -17,16 +17,25 @@
  *   }
  */
 
+import groovy.transform.Field
 import com.buas.ModuleRegistry
 import com.buas.build.Zip
 
+@Field def _impl = null
+
+private def getImpl() {
+    if (_impl == null) {
+        _impl = new Zip(this)
+    }
+    return _impl
+}
+
 def pack(Map overrides = [:]) {
-    def impl = new Zip(this)
+    def impl = getImpl()
     ModuleRegistry.register(
         category: 'pack',
-        name: 'Zip Package',
-        params: impl.pipelineParams(overrides),
-        execute: { params, ctx -> impl.execute(params, ctx) },
-        hasCleanup: false
+        name:     'Zip Package',
+        params:   impl.pipelineParams(overrides),
+        execute:  { params, ctx -> impl.execute(params, ctx) }
     )
 }

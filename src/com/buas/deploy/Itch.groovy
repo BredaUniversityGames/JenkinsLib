@@ -1,5 +1,7 @@
 package com.buas.deploy
 
+import com.buas.Params
+
 /**
  * itch.io deployment via Butler.
  * Uses withCredentials for secure API key handling.
@@ -12,13 +14,11 @@ class Itch implements Serializable {
     }
 
     def pipelineParams(Map overrides = [:]) {
-        def prev = steps.params ?: [:]
+        def p = new Params(steps, overrides)
         return [
-            steps.credentials(name: 'ITCH_CREDENTIALS_ID', defaultValue: overrides.ITCH_CREDENTIALS_ID ?: prev.ITCH_CREDENTIALS_ID ?: '',
-                   credentialType: 'org.jenkinsci.plugins.plaincredentials.StringCredentials',
-                   description: 'Jenkins credential for Butler API key (Secret text)'),
-            steps.string(name: 'ITCH_TARGET', defaultValue: overrides.ITCH_TARGET ?: prev.ITCH_TARGET ?: '',
-                   description: 'itch.io target (user/game:channel)')
+            p.cred('ITCH_CREDENTIALS_ID', 'org.jenkinsci.plugins.plaincredentials.StringCredentials',
+                'Jenkins credential for Butler API key (Secret text)'),
+            p.str('ITCH_TARGET', '', 'itch.io target (user/game:channel)')
         ]
     }
 
