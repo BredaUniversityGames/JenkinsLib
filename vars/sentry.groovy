@@ -9,13 +9,19 @@ import com.buas.symbols.Sentry
 
 @Field def _impl = null
 
+private def getImpl() {
+    if (_impl == null) {
+        _impl = new Sentry(this)
+    }
+    return _impl
+}
+
 def upload(Map overrides = [:]) {
-    _impl = new Sentry(this)
+    def impl = getImpl()
     ModuleRegistry.register(
         category: 'symbols',
-        name: 'Debug Symbols',
-        params: _impl.pipelineParams(overrides),
-        execute: { params, ctx -> _impl.execute(params, ctx) },
-        hasCleanup: false
+        name:     'Debug Symbols',
+        params:   impl.pipelineParams(overrides),
+        execute:  { params, ctx -> impl.execute(params, ctx) }
     )
 }

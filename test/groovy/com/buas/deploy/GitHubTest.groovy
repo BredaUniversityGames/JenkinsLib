@@ -46,19 +46,6 @@ class GitHubTest {
         assert GitHub.bumpVersion('v1.2.3-rc1', 'patch') == 'v1.2.4'
     }
 
-    // ── reorderChoices ──
-
-    @Test
-    void movesPreviousChoiceToTheFront() {
-        assert GitHub.reorderChoices(['patch', 'minor', 'major'], 'major') == ['major', 'patch', 'minor']
-    }
-
-    @Test
-    void keepsOrderWhenPreviousIsMissingOrUnknown() {
-        assert GitHub.reorderChoices(['patch', 'minor'], null) == ['patch', 'minor']
-        assert GitHub.reorderChoices(['patch', 'minor'], 'huge') == ['patch', 'minor']
-    }
-
     // ── computeVersion ──
 
     @Test

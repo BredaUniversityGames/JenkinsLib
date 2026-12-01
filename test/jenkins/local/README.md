@@ -12,10 +12,11 @@ setup, so code that wrongly runs on the controller fails here too.
 
 ## Setup (once)
 
-In WSL (no `sudo` needed; everything goes into `~/jenkinslib-local`):
+In WSL, from the repository root (e.g. `cd /mnt/c/path/to/JenkinsLib`; no `sudo`
+needed, everything goes into `~/jenkinslib-local`):
 
 ```sh
-bash /mnt/c/Projects/BredaUniversityGames/JenkinsLib/test/jenkins/local/setup-controller.sh
+bash test/jenkins/local/setup-controller.sh
 ```
 
 It downloads a Temurin JDK 21, Jenkins LTS and the plugins in `plugins.txt`,
@@ -24,10 +25,10 @@ Delete `~/jenkinslib-local` to start over.
 
 ## Start
 
-1. Controller, in a WSL terminal (stop with Ctrl+C):
+1. Controller, in a WSL terminal at the repository root (stop with Ctrl+C):
 
    ```sh
-   bash /mnt/c/Projects/BredaUniversityGames/JenkinsLib/test/jenkins/local/start-controller.sh
+   bash test/jenkins/local/start-controller.sh
    ```
 
 2. Agent, in a PowerShell terminal (stop with Ctrl+C):

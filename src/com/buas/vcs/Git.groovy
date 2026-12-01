@@ -1,5 +1,8 @@
 package com.buas.vcs
 
+import com.buas.Params
+import com.buas.Settings
+
 /**
  * Git/GitHub VCS module.
  * Uses Jenkins Git plugin steps.
@@ -13,19 +16,14 @@ class Git implements Serializable {
     }
 
     def pipelineParams(Map overrides = [:]) {
-        def prev = steps.params ?: [:]
-        def repoUrl = overrides.GIT_REPO_URL ?: prev.GIT_REPO_URL ?: ''
-        def credId = overrides.GIT_CREDENTIALS_ID ?: prev.GIT_CREDENTIALS_ID ?: ''
-        def defaultBranch = overrides.GIT_BRANCH ?: prev.GIT_BRANCH ?: ''
-        def branches = listBranches(repoUrl, credId, defaultBranch)
+        def p = new Params(steps, overrides)
+        def branches = listBranches(p.value('GIT_REPO_URL', ''), p.value('GIT_CREDENTIALS_ID', ''), p.value('GIT_BRANCH', ''))
         return [
-            steps.string(name: 'GIT_REPO_URL', defaultValue: repoUrl,
-                   description: 'Git repository URL'),
-            steps.choice(name: 'GIT_BRANCH', choices: branches,
-                   description: 'Git branch to build'),
-            steps.credentials(name: 'GIT_CREDENTIALS_ID', defaultValue: credId,
-                   description: 'Git credential (leave empty for public repos)',
-                   credentialType: 'com.cloudbees.plugins.credentials.common.StandardCredentials', required: false)
+            p.str('GIT_REPO_URL', '', 'Git repository URL'),
+            // listBranches already put the previous or overridden branch first
+            steps.choice(name: 'GIT_BRANCH', choices: branches, description: 'Git branch to build'),
+            p.cred('GIT_CREDENTIALS_ID', 'com.cloudbees.plugins.credentials.common.StandardCredentials',
+                'Git credential (leave empty for public repos)', false)
         ]
     }
 
@@ -46,7 +44,7 @@ class Git implements Serializable {
         try {
             def headOutput = ''
             def branchOutput = ''
-            steps.node('Windows') {
+            steps.node(Settings.agent) {
                 steps.withEnv(NO_PROMPT_ENV) {
                     if (credentialsId) {
                         steps.withCredentials([steps.gitUsernamePassword(

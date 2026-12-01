@@ -1,5 +1,7 @@
 package com.buas.deploy
 
+import com.buas.Params
+
 /**
  * Epic Games Store deployment via BuildPatchTool.
  */
@@ -11,20 +13,14 @@ class Epic implements Serializable {
     }
 
     def pipelineParams(Map overrides = [:]) {
-        def prev = steps.params ?: [:]
+        def p = new Params(steps, overrides)
         return [
-            steps.string(name: 'EPIC_BPT_PATH', defaultValue: overrides.EPIC_BPT_PATH ?: prev.EPIC_BPT_PATH ?: '',
-                   description: 'Path to BuildPatchTool.exe'),
-            steps.string(name: 'EPIC_ORG_ID', defaultValue: overrides.EPIC_ORG_ID ?: prev.EPIC_ORG_ID ?: '',
-                   description: 'Epic organization ID'),
-            steps.string(name: 'EPIC_PRODUCT_ID', defaultValue: overrides.EPIC_PRODUCT_ID ?: prev.EPIC_PRODUCT_ID ?: '',
-                   description: 'Epic product ID'),
-            steps.string(name: 'EPIC_ARTIFACT_ID', defaultValue: overrides.EPIC_ARTIFACT_ID ?: prev.EPIC_ARTIFACT_ID ?: '',
-                   description: 'Epic artifact ID'),
-            steps.string(name: 'EPIC_CLIENT_ID', defaultValue: overrides.EPIC_CLIENT_ID ?: prev.EPIC_CLIENT_ID ?: '',
-                   description: 'Epic client ID'),
-            steps.string(name: 'EPIC_CLIENT_SECRET_ID', defaultValue: overrides.EPIC_CLIENT_SECRET_ID ?: prev.EPIC_CLIENT_SECRET_ID ?: '',
-                   description: 'Jenkins credential ID for Epic client secret')
+            p.str('EPIC_BPT_PATH', '', 'Path to BuildPatchTool.exe'),
+            p.str('EPIC_ORG_ID', '', 'Epic organization ID'),
+            p.str('EPIC_PRODUCT_ID', '', 'Epic product ID'),
+            p.str('EPIC_ARTIFACT_ID', '', 'Epic artifact ID'),
+            p.str('EPIC_CLIENT_ID', '', 'Epic client ID'),
+            p.str('EPIC_CLIENT_SECRET_ID', '', 'Jenkins credential ID for Epic client secret')
         ]
     }
 

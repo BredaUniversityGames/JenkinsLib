@@ -36,13 +36,34 @@
  *       steam.deploy()
  *       discord.alert()
  *   }
+ *
+ * Settings for the whole pipeline go in front of the body; each has a default:
+ *
+ *   stages(agent: 'Windows', workspaceRoot: 'C:\\Jenkins') {
+ *       ...
+ *   }
+ *
+ *   agent          label of the agents that run the pipeline (default 'Windows')
+ *   workspaceRoot  folder on the agent with one workspace per job (default 'C:\\Jenkins')
  */
 
 import com.buas.ModuleRegistry
+import com.buas.Settings
 
 def call(Closure body) {
-    body()
-    def modules = ModuleRegistry.drain()
+    call([:], body)
+}
+
+def call(Map settings, Closure body) {
+    Settings.apply(this, settings)
+
+    def modules
+    ModuleRegistry.begin()
+    try {
+        body()
+    } finally {
+        modules = ModuleRegistry.drain()
+    }
 
     // Validate at most one matrix block
     def matrixCount = modules.count { it.category == 'matrix' }
@@ -65,8 +86,8 @@ def call(Closure body) {
 
     if (params.REFRESH_PARAMETERS) {
         if (params.CLEAN_WORKSPACE) {
-            node('Windows') {
-                ws("C:\\Jenkins\\${env.JOB_NAME}") {
+            node(Settings.agent) {
+                ws(Settings.workspace(this)) {
                     cleanWs()
                 }
             }
@@ -98,8 +119,8 @@ def call(Closure body) {
     // Category execution order
     def categoryOrder = ['vcs', 'build', 'test', 'review', 'pack', 'deploy', 'symbols']
 
-    node('Windows') {
-        ws("C:\\Jenkins\\${env.JOB_NAME}") {
+    node(Settings.agent) {
+        ws(Settings.workspace(this)) {
             def ctx = [outputDir: "${env.WORKSPACE}\\Output"]
 
             try {
@@ -176,7 +197,6 @@ private void executeModulesByCategory(List modules, List categoryOrder, effectiv
         } else {
             for (mod in mods) {
                 stage(mod.name) {
-                    log.currStage()
                     mod.execute(effectiveParams, ctx)
                 }
             }

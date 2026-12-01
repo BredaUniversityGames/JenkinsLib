@@ -2,8 +2,7 @@
  * Git module.
  * Usage: git.sync()
  *
- * Direct-use methods are available after registration:
- * git.getCommitHash(), git.getCommitMessage()
+ * Direct-use methods: git.getCommitHash(), git.getCommitMessage()
  */
 
 import groovy.transform.Field
@@ -12,17 +11,23 @@ import com.buas.vcs.Git
 
 @Field def _impl = null
 
+private def getImpl() {
+    if (_impl == null) {
+        _impl = new Git(this)
+    }
+    return _impl
+}
+
 def sync(Map overrides = [:]) {
-    _impl = new Git(this)
+    def impl = getImpl()
     ModuleRegistry.register(
         category: 'vcs',
-        name: 'Git Sync',
-        params: _impl.pipelineParams(overrides),
-        execute: { params, ctx -> _impl.execute(params, ctx) },
-        hasCleanup: false
+        name:     'Git Sync',
+        params:   impl.pipelineParams(overrides),
+        execute:  { params, ctx -> impl.execute(params, ctx) }
     )
 }
 
 // Direct-use methods
-def getCommitHash() { return _impl.getCommitHash() }
-def getCommitMessage() { return _impl.getCommitMessage() }
+def getCommitHash() { return getImpl().getCommitHash() }
+def getCommitMessage() { return getImpl().getCommitMessage() }

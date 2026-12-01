@@ -1,5 +1,7 @@
 package com.buas.vcs
 
+import com.buas.Params
+
 /**
  * Perforce VCS module.
  */
@@ -11,19 +13,16 @@ class Perforce implements Serializable {
     }
 
     def pipelineParams(Map overrides = [:]) {
-        def prev = steps.params ?: [:]
+        def p = new Params(steps, overrides)
         return [
-            steps.credentials(name: 'P4_CREDENTIAL', defaultValue: overrides.P4_CREDENTIAL ?: prev.P4_CREDENTIAL ?: '',
-                   description: 'Perforce credential (password or ticket)',
-                   credentialType: 'org.jenkinsci.plugins.p4.credentials.P4BaseCredentials', required: true),
-            steps.string(name: 'P4_HOST', defaultValue: overrides.P4_HOST ?: prev.P4_HOST ?: 'ssl:perforce.buas.nl:1666',
-                   description: 'Perforce server host'),
-            steps.string(name: 'P4_WORKSPACE', defaultValue: overrides.P4_WORKSPACE ?: prev.P4_WORKSPACE ?: "jenkins-${steps.env.JOB_NAME.replace('/', '-')}",
-                   description: 'Perforce workspace name (used as template if P4_VIEW is empty)'),
-            steps.string(name: 'P4_VIEW', defaultValue: overrides.P4_VIEW ?: prev.P4_VIEW ?: '',
-                   description: 'Workspace view mapping (e.g. //depot/project/... //${P4_WORKSPACE}/...) — if set, overrides the view in the P4_WORKSPACE template'),
-            steps.booleanParam(name: 'P4_FORCE_CLEAN', defaultValue: overrides.P4_FORCE_CLEAN ?: prev.P4_FORCE_CLEAN ?: false,
-                         description: 'Force clean Perforce sync')
+            p.cred('P4_CREDENTIAL', 'org.jenkinsci.plugins.p4.credentials.P4BaseCredentials',
+                'Perforce credential (password or ticket)', true),
+            p.str('P4_HOST', 'ssl:perforce.buas.nl:1666', 'Perforce server host'),
+            p.str('P4_WORKSPACE', "jenkins-${steps.env.JOB_NAME.replace('/', '-')}",
+                'Perforce workspace name (used as template if P4_VIEW is empty)'),
+            p.str('P4_VIEW', '',
+                'Workspace view mapping (e.g. //depot/project/... //${P4_WORKSPACE}/...) — if set, overrides the view in the P4_WORKSPACE template'),
+            p.bool('P4_FORCE_CLEAN', false, 'Force clean Perforce sync')
         ]
     }
 

@@ -1,7 +1,10 @@
 package com.buas.build
 
+import com.buas.Params
+
 /**
  * Visual Studio / MSBuild module.
+ * Testing supports CTest and GoogleTest frameworks.
  */
 class VS implements Serializable {
     def steps
@@ -11,17 +14,55 @@ class VS implements Serializable {
     }
 
     def pipelineParams(Map overrides = [:]) {
-        def prev = steps.params ?: [:]
+        def p = new Params(steps, overrides)
         return [
-            steps.string(name: 'VS_MSBUILD_PATH', defaultValue: overrides.VS_MSBUILD_PATH ?: prev.VS_MSBUILD_PATH ?: '',
-                   description: 'Path to MSBuild.exe'),
-            steps.string(name: 'VS_PROJECT_PATH', defaultValue: overrides.VS_PROJECT_PATH ?: prev.VS_PROJECT_PATH ?: '',
-                   description: 'Path to .sln or .vcxproj file'),
-            steps.string(name: 'VS_CONFIG', defaultValue: overrides.VS_CONFIG ?: prev.VS_CONFIG ?: 'Debug',
-                   description: 'VS build configuration'),
-            steps.string(name: 'VS_PLATFORM', defaultValue: overrides.VS_PLATFORM ?: prev.VS_PLATFORM ?: 'x64',
-                   description: 'VS target platform')
+            p.str('VS_MSBUILD_PATH', '', 'Path to MSBuild.exe'),
+            p.str('VS_PROJECT_PATH', '', 'Path to .sln or .vcxproj file'),
+            p.str('VS_CONFIG', 'Debug', 'VS build configuration'),
+            p.str('VS_PLATFORM', 'x64', 'VS target platform')
         ]
+    }
+
+    def testPipelineParams(Map overrides = [:]) {
+        def p = new Params(steps, overrides)
+        return [
+            p.choice('VS_TEST_FRAMEWORK', ['CTest', 'GoogleTest'], 'VS test framework to use'),
+            p.str('VS_TEST_EXECUTABLE', '', 'Path to test executable (GoogleTest) or CTest build dir')
+        ]
+    }
+
+    def executeTest(Map params, Map ctx) {
+        def framework = params.VS_TEST_FRAMEWORK
+        def executable = params.VS_TEST_EXECUTABLE
+        def buildConfig = ctx.buildConfig ?: params.VS_CONFIG ?: 'Debug'
+        def resultsDir = "${steps.env.WORKSPACE}\\TestResults"
+
+        steps.bat(label: "Create test results directory", script: "if not exist \"${resultsDir}\" mkdir \"${resultsDir}\"")
+
+        switch (framework) {
+            case 'CTest':
+                def result = steps.bat(label: "Run CTest",
+                    script: "cd /d \"${executable}\" && ctest -C ${buildConfig} --output-on-failure --output-junit \"${resultsDir}\\ctest_results.xml\"",
+                    returnStatus: true)
+                steps.junit testResults: 'TestResults/ctest_results.xml', allowEmptyResults: true
+                if (result != 0) {
+                    steps.unstable "Some CTest tests did not pass!"
+                }
+                break
+
+            case 'GoogleTest':
+                def result = steps.bat(label: "Run GoogleTest",
+                    script: "\"${executable}\" --gtest_output=xml:\"${resultsDir}\\gtest_results.xml\"",
+                    returnStatus: true)
+                steps.junit testResults: 'TestResults/gtest_results.xml', allowEmptyResults: true
+                if (result != 0) {
+                    steps.unstable "Some GoogleTest tests did not pass!"
+                }
+                break
+
+            default:
+                steps.log.warning("Unknown test framework: ${framework}. Supported: CTest, GoogleTest")
+        }
     }
 
     def execute(Map params, Map ctx) {

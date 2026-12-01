@@ -1,5 +1,7 @@
 package com.buas.deploy
 
+import com.buas.Params
+
 /**
  * Steam deployment via SteamCMD.
  * Handles VDF manifest generation, SteamGuard authentication, and upload.
@@ -12,18 +14,13 @@ class Steam implements Serializable {
     }
 
     def pipelineParams(Map overrides = [:]) {
-        def prev = steps.params ?: [:]
+        def p = new Params(steps, overrides)
         return [
-            steps.string(name: 'STEAM_CREDENTIAL', defaultValue: overrides.STEAM_CREDENTIAL ?: prev.STEAM_CREDENTIAL ?: '',
-                   description: 'Jenkins credential ID for Steam (username/password)'),
-            steps.string(name: 'STEAM_CMD_PATH', defaultValue: overrides.STEAM_CMD_PATH ?: prev.STEAM_CMD_PATH ?: '',
-                   description: 'Path to steamcmd.exe'),
-            steps.string(name: 'STEAM_APP_ID', defaultValue: overrides.STEAM_APP_ID ?: prev.STEAM_APP_ID ?: '',
-                   description: 'Steam App ID'),
-            steps.string(name: 'STEAM_DEPOT_ID', defaultValue: overrides.STEAM_DEPOT_ID ?: prev.STEAM_DEPOT_ID ?: '',
-                   description: 'Steam Depot ID'),
-            steps.string(name: 'STEAM_BRANCH', defaultValue: overrides.STEAM_BRANCH ?: prev.STEAM_BRANCH ?: '',
-                   description: 'Steam branch to set live (leave empty for none)')
+            p.str('STEAM_CREDENTIAL', '', 'Jenkins credential ID for Steam (username/password)'),
+            p.str('STEAM_CMD_PATH', '', 'Path to steamcmd.exe'),
+            p.str('STEAM_APP_ID', '', 'Steam App ID'),
+            p.str('STEAM_DEPOT_ID', '', 'Steam Depot ID'),
+            p.str('STEAM_BRANCH', '', 'Steam branch to set live (leave empty for none)')
         ]
     }
 

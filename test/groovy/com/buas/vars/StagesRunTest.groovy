@@ -87,6 +87,64 @@ class StagesRunTest extends LibraryPipelineTest {
         assert !curl.contains(' () Game')
     }
 
+    // ── settings ──
+
+    private List<String> nodeLabels() {
+        helper.callStack.findAll { it.methodName == 'node' }.collect { it.args[0].toString() }
+    }
+
+    private List<String> workspaces() {
+        helper.callStack.findAll { it.methodName == 'ws' }.collect { it.args[0].toString() }
+    }
+
+    @Test
+    void defaultSettingsUseWindowsAgentAndJenkinsFolder() {
+        runJenkinsfile('git-cmake-run.Jenkinsfile', CMAKE_PARAMS)
+
+        assert nodeLabels() && nodeLabels().every { it == 'Windows' }
+        assert workspaces() && workspaces().every { it == 'C:\\Jenkins\\Team/Game' }
+    }
+
+    @Test
+    void settingsChooseAgentAndWorkspaceRoot() {
+        // Includes the nodes used while declaring parameters (git ls-remote,
+        // CMakePresets.json lookup), not only the build itself.
+        runJenkinsfile('settings.Jenkinsfile', CMAKE_PARAMS)
+
+        assert nodeLabels().size() >= 3
+        assert nodeLabels().every { it == 'Win-GPU' }
+        assert workspaces() && workspaces().every { it == 'D:\\Builds\\Team/Game' }
+    }
+
+    @Test
+    void settingsResetForTheNextPipeline() {
+        runJenkinsfile('settings.Jenkinsfile', CMAKE_PARAMS)
+        helper.callStack.clear()
+
+        runJenkinsfile('git-cmake-run.Jenkinsfile', CMAKE_PARAMS)
+        assert nodeLabels().every { it == 'Windows' }
+    }
+
+    @Test
+    void unknownSettingFailsTheBuild() {
+        try {
+            runJenkinsfile('unknown-setting.Jenkinsfile', CMAKE_PARAMS)
+            assert false, 'expected the build to fail'
+        } catch (Exception e) {
+            assert e.message.contains('Unknown stages() setting(s): agnet')
+        }
+    }
+
+    // ── direct use ──
+
+    @Test
+    void directMethodWorksWithoutRegisteringFirst() {
+        runJenkinsfile('direct-discord.Jenkinsfile', [:])
+
+        def curl = batScripts().find { it.startsWith('curl -X POST') }
+        assert curl?.contains('Revision: abc123')
+    }
+
     @Test
     void failedStageStillAlertsAndCleansUp() {
         batHandler = { Map args ->

@@ -1,5 +1,6 @@
 package com.buas.deploy
 
+import com.buas.Params
 import com.buas.build.Zip
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
@@ -25,13 +26,11 @@ class GDrive implements Serializable {
     }
 
     def pipelineParams(Map overrides = [:]) {
-        def prev = steps.params ?: [:]
+        def p = new Params(steps, overrides)
         return [
-            steps.credentials(name: 'GDRIVE_CREDENTIALS_ID', defaultValue: overrides.GDRIVE_CREDENTIALS_ID ?: prev.GDRIVE_CREDENTIALS_ID ?: '',
-                   description: 'GDrive service account file',
-                   credentialType: 'org.jenkinsci.plugins.plaincredentials.impl.FileCredentialsImpl', required: true),
-            steps.string(name: 'GDRIVE_FOLDER_ID', defaultValue: overrides.GDRIVE_FOLDER_ID ?: prev.GDRIVE_FOLDER_ID ?: '',
-                   description: 'Google Drive parent folder ID')
+            p.cred('GDRIVE_CREDENTIALS_ID', 'org.jenkinsci.plugins.plaincredentials.impl.FileCredentialsImpl',
+                'GDrive service account file', true),
+            p.str('GDRIVE_FOLDER_ID', '', 'Google Drive parent folder ID')
         ]
     }
 

@@ -1,5 +1,7 @@
 package com.buas.symbols
 
+import com.buas.Params
+
 /**
  * Sentry debug symbol upload.
  * Gracefully handles failures since Sentry being offline is a known non-fatal condition.
@@ -12,16 +14,12 @@ class Sentry implements Serializable {
     }
 
     def pipelineParams(Map overrides = [:]) {
-        def prev = steps.params ?: [:]
+        def p = new Params(steps, overrides)
         return [
-            steps.string(name: 'SENTRY_CLI_PATH', defaultValue: overrides.SENTRY_CLI_PATH ?: prev.SENTRY_CLI_PATH ?: '',
-                   description: 'Path to sentry-cli.exe'),
-            steps.string(name: 'SENTRY_AUTH_TOKEN_ID', defaultValue: overrides.SENTRY_AUTH_TOKEN_ID ?: prev.SENTRY_AUTH_TOKEN_ID ?: '',
-                   description: 'Jenkins credential ID for Sentry auth token'),
-            steps.string(name: 'SENTRY_ORG', defaultValue: overrides.SENTRY_ORG ?: prev.SENTRY_ORG ?: '',
-                   description: 'Sentry organization slug'),
-            steps.string(name: 'SENTRY_PROJECT', defaultValue: overrides.SENTRY_PROJECT ?: prev.SENTRY_PROJECT ?: '',
-                   description: 'Sentry project slug')
+            p.str('SENTRY_CLI_PATH', '', 'Path to sentry-cli.exe'),
+            p.str('SENTRY_AUTH_TOKEN_ID', '', 'Jenkins credential ID for Sentry auth token'),
+            p.str('SENTRY_ORG', '', 'Sentry organization slug'),
+            p.str('SENTRY_PROJECT', '', 'Sentry project slug')
         ]
     }
 

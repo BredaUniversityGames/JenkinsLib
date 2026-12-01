@@ -90,9 +90,6 @@ abstract class LibraryPipelineTest extends BasePipelineTest {
         // In Jenkins, currentBuild.result stays null until something sets it;
         // stages.groovy relies on that (`currentBuild.result ?: 'FAILURE'`).
         binding.getVariable('currentBuild').result = null
-
-        // log.currStage() reads STAGE_NAME as a global
-        binding.setVariable('STAGE_NAME', 'stage')
     }
 
     /** Runs a Jenkinsfile from test/resources/jenkinsfiles. */
