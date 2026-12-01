@@ -111,4 +111,49 @@ class ParamsTest {
         assert Params.reorderChoices(['patch', 'minor'], null) == ['patch', 'minor']
         assert Params.reorderChoices(['patch', 'minor'], 'huge') == ['patch', 'minor']
     }
+
+    // ── plain maps → Jenkins parameters ──
+
+    @Test
+    void paramsAreBuiltAsPlainMapsWithoutCallingJenkins() {
+        def p = params()
+        p.str('HOST', 'h', 'Host')
+        p.choice('CONFIG', ['A'], 'Config')
+        // Only plain maps: the sandbox blocks reading Jenkins' parameter objects
+        assert steps.calls.isEmpty()
+        assert p.str('HOST', 'h', 'Host') instanceof Map
+    }
+
+    @Test
+    void uniqueKeepsTheFirstParameterWithEachName() {
+        def list = [Params.param('string', [name: 'A', defaultValue: '1']),
+                    Params.param('string', [name: 'B']),
+                    Params.param('string', [name: 'A', defaultValue: '2'])]
+        assert Params.unique(list)*.arguments == [[name: 'A', defaultValue: '1'], [name: 'B']]
+    }
+
+    @Test
+    void toJenkinsCallsTheMatchingStepForEachUniqueParameter() {
+        def jenkins = new Expando()
+        ['string', 'booleanParam', 'choice', 'credentials'].each { String symbol ->
+            jenkins.setProperty(symbol) { Map args -> symbol + ':' + args.name }
+        }
+        def list = [Params.param('string', [name: 'A']),
+                    Params.param('booleanParam', [name: 'B']),
+                    Params.param('choice', [name: 'C']),
+                    Params.param('credentials', [name: 'D']),
+                    Params.param('string', [name: 'A'])]
+
+        assert Params.toJenkins(jenkins, list) == ['string:A', 'booleanParam:B', 'choice:C', 'credentials:D']
+    }
+
+    @Test
+    void toJenkinsRejectsAnUnknownType() {
+        try {
+            Params.toJenkins(steps, [Params.param('password', [name: 'P'])])
+            assert false, 'expected an error'
+        } catch (StepsStub.StepError e) {
+            assert e.message.contains("Unknown parameter type 'password' for P")
+        }
+    }
 }

@@ -21,7 +21,7 @@
 #>
 param(
     [Parameter(Mandatory, Position = 0)]
-    [ValidateSet('cmake-local', 'all-modules', 'cmake', 'ue5', 'vs')]
+    [ValidateSet('cmake-local', 'all-modules', 'sandbox-probe', 'cmake', 'ue5', 'vs')]
     [string]$Job,
     [switch]$RefreshOnly,
     [switch]$NoSnapshot,

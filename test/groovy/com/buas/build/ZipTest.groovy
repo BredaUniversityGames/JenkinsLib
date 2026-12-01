@@ -34,7 +34,9 @@ class ZipTest {
         zip.execute([ZIP_SOURCE_DIR: 'build/release/bin/game/'], ctx)
 
         assert ctx.outputDir == 'C:\\ws\\game.zip'
-        assert steps.callsTo('powershell')[0].args[0].script.contains('"game.zip"')
+        // Paths go to zip.ps1 as environment variables, not in the script text
+        assert steps.callsTo('withEnv')[0].args[0] == ['ZIP_SOURCE=build/release/bin/game/', 'ZIP_DEST=game.zip']
+        assert steps.callsTo('libraryResource')[0].args[0] == 'powershell/zip.ps1'
     }
 
     @Test

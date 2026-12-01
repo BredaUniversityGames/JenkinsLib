@@ -1,13 +1,14 @@
 package com.buas.build
 
 import com.buas.Params
+import com.buas.Scripts
 
 /**
  * Zip packaging module.
  * Creates a ZIP archive from a source directory without requiring CPack
  * or install() rules in CMakeLists.txt.
  *
- * Uses PowerShell and System.IO.Compression.ZipFile (available on all Windows agents).
+ * Uses resources/powershell/zip.ps1 (System.IO.Compression.ZipFile, on all Windows agents).
  *
  * The generated archive is placed in the workspace root so that deploy
  * modules (e.g. github.release with GH_RELEASE_ASSETS = '*.zip') can
@@ -54,16 +55,8 @@ class Zip implements Serializable {
 
         // Create the archive in the workspace root
         def archivePath = "${archiveName}.zip"
-        steps.powershell(
-            label: "Zip ${sourceDir} -> ${archivePath}",
-            script: """
-                Add-Type -Assembly 'System.IO.Compression.FileSystem'
-                \$src  = (Resolve-Path \"${sourceDir}\").Path
-                \$dest = [System.IO.Path]::GetFullPath(\"${archivePath}\")
-                if (Test-Path \$dest) { Remove-Item \$dest -Force }
-                [System.IO.Compression.ZipFile]::CreateFromDirectory(\$src, \$dest)
-            """
-        )
+        Scripts.run(steps, 'zip.ps1', [ZIP_SOURCE: sourceDir, ZIP_DEST: archivePath],
+            label: "Zip ${sourceDir} -> ${archivePath}")
 
         ctx.outputDir = "${steps.env.WORKSPACE}\\${archivePath}"
     }
