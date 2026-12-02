@@ -114,12 +114,20 @@ class GitHub implements Serializable {
         def draft         = config.draft ?: false
         def prerelease    = config.prerelease ?: false
 
+        // Tag the commit that was built. Without --target, gh creates the tag
+        // on the remote's default branch, which may have moved on since.
+        def target = config.target ?: lastLine(steps.bat(
+            label: 'Get built commit',
+            script: '@git rev-parse HEAD',
+            returnStdout: true
+        ))
+
         // Detect the GitHub repo from the git remote so gh doesn't have to guess
-        def repoSlug = steps.bat(
+        def repoSlug = lastLine(steps.bat(
             label: 'Detect GitHub repo',
             script: '@git remote get-url origin',
             returnStdout: true
-        ).trim().split('\n').last().trim()
+        ))
             .replaceAll(/.*github\.com[:\\/]/, '')
             .replaceAll(/\.git$/, '')
 
@@ -127,6 +135,9 @@ class GitHub implements Serializable {
             // Write the release title to a file to avoid shell escaping issues
             steps.writeFile(file: 'release_title.txt', text: name)
             def cmd = "for /f \"usebackq delims=\" %%T in (\"release_title.txt\") do gh release create \"${version}\" --repo \"${repoSlug}\" --title \"%%T\""
+            if (target) {
+                cmd += " --target \"${target}\""
+            }
 
             if (body) {
                 steps.writeFile(file: 'release_notes.md', text: body)
@@ -171,9 +182,10 @@ class GitHub implements Serializable {
             returnStdout: true
         ).trim()
 
-        // Filter to conventional commits
+        // Filter to conventional commits, with an optional scope and breaking
+        // marker: "fix: ...", "fix(gdrive): ...", "feat!: ...", "feat(api)!: ..."
         def changes = rawLog.split('\n')
-            .findAll { it =~ /^- (feat|fix|breaking|docs|chore|refactor|perf|test|ci|build|style):/ }
+            .findAll { it =~ /^- (feat|fix|breaking|docs|chore|refactor|perf|test|ci|build|style)(\([^)]*\))?!?:/ }
             .take(20)
             .join('\n')
 
@@ -184,8 +196,18 @@ class GitHub implements Serializable {
         return "## What's Changed\n${changes}"
     }
 
+    /** The last non-empty line of bat output (skips the echoed command, if any). */
+    private static String lastLine(String output) {
+        return (output ?: '').trim().split('\n').last().trim()
+    }
+
+    /**
+     * The next version after `tag`. A pre-release or build suffix (v1.2.3-rc1,
+     * v1.2.3+build5) is dropped first. git's version sort lists v1.2.3-rc1
+     * after v1.2.3, so bumping from it (to v1.2.4) never reuses a tag.
+     */
     private static String bumpVersion(String tag, String bump) {
-        def versionNumber = tag.replaceFirst(/^v/, '')
+        def versionNumber = tag.replaceFirst(/^v/, '').replaceFirst(/[-+].*$/, '')
         def parts = versionNumber.tokenize('.')
         def major = parts[0] as int
         def minor = parts.size() > 1 ? parts[1] as int : 0
