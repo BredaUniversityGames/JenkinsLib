@@ -7,7 +7,8 @@ import groovy.json.JsonSlurper
 
 /**
  * UE5 Build and Test module.
- * Supports three build methods: Blueprint, Precompiled, Custom.
+ * Packages with RunUAT BuildCookRun (UE5_EXTRA_FLAGS adds flags) and runs
+ * automation tests with UnrealEditor-Cmd.
  */
 class UE5 implements Serializable {
     def steps
@@ -21,9 +22,8 @@ class UE5 implements Serializable {
         return [
             p.str('UE5_PROJECT_PATH', '', 'Relative path to .uproject file (from workspace root)'),
             engineVersionParam(p),
-            p.choice('UE5_BUILD_METHOD', ['Blueprint', 'Precompiled', 'Custom'], 'UE5 build method'),
-            p.str('UE5_CUSTOM_FLAGS', '-Cook -Allmaps -Build -Stage -Pak -Rocket -Prereqs -Package',
-                'Custom RunUAT flags (only for Custom build method)'),
+            p.str('UE5_EXTRA_FLAGS', '',
+                'Extra RunUAT BuildCookRun flags, added to the standard ones (e.g. -Allmaps -Distribution)'),
             p.choice('UE5_BUILD_CONFIG', ['Development', 'Shipping', 'DebugGame', 'Debug', 'Test'], 'Build configuration'),
             p.choice('UE5_BUILD_PLATFORM', ['Win64', 'Linux', 'PS5'], 'Target platform'),
             p.bool('UE5_MATCH_BUILD_ID', false,
@@ -114,8 +114,7 @@ class UE5 implements Serializable {
                 config:      params.UE5_BUILD_CONFIG,
                 platform:    params.UE5_BUILD_PLATFORM,
                 outputDir:   ctx.outputDir,
-                method:      params.UE5_BUILD_METHOD,
-                customFlags: params.UE5_CUSTOM_FLAGS,
+                extraFlags:  params.UE5_EXTRA_FLAGS,
                 clean:       params.UE5_CLEAN_BUILD
             )
         }
@@ -133,45 +132,24 @@ class UE5 implements Serializable {
         def buildConfig = config.config ?: 'Development'
         def platform = config.platform ?: 'Win64'
         def outputDir = config.outputDir
-        def method = config.method ?: 'Blueprint'
-        def customFlags = config.customFlags ?: '-Cook -Allmaps -Build -Stage -Pak -Rocket -Prereqs -Package -crashreporter'
-        def cleanFlag = config.clean ? '-Clean' : ''
 
-        switch (method) {
-            case 'Blueprint':
-                steps.bat(label: "Package UE5 Blueprint project",
-                    script: "\"${engineRoot}\\Engine\\Build\\BatchFiles\\RunUAT.bat\" BuildCookRun " +
-                            "-Project=\"${project}\" -NoP4 -Distribution " +
-                            "-TargetPlatform=${platform} -Platform=${platform} " +
-                            "-ClientConfig=${buildConfig} -ServerConfig=${buildConfig} " +
-                            "-Cook -Allmaps -Build -Stage -Pak -Archive " +
-                            "-Archivedirectory=\"${outputDir}\" -Rocket -Prereqs -Package ${cleanFlag}")
-                break
-
-            case 'Precompiled':
-                steps.bat(label: "Package UE5 Precompiled project",
-                    script: "\"${engineRoot}\\Engine\\Build\\BatchFiles\\RunUAT.bat\" BuildCookRun " +
-                            "-Project=\"${project}\" -NoP4 " +
-                            "-nocompileeditor -skipbuildeditor " +
-                            "-TargetPlatform=${platform} -Platform=${platform} " +
-                            "-ClientConfig=${buildConfig} " +
-                            "-Cook -Build -Stage -Pak -Archive " +
-                            "-Archivedirectory=\"${outputDir}\" -Rocket -Prereqs " +
-                            "-iostore -compressed -Package -nocompile -nocompileuat ${cleanFlag}")
-                break
-
-            case 'Custom':
-                steps.bat(label: "Package UE5 Custom project",
-                    script: "\"${engineRoot}\\Engine\\Build\\BatchFiles\\RunUAT.bat\" BuildCookRun " +
-                            "-Project=\"${project}\" -NoP4 -Distribution " +
-                            "-TargetPlatform=${platform} -Platform=${platform} " +
-                            "-ClientConfig=${buildConfig} -ServerConfig=${buildConfig} " +
-                            "-Archive -Archivedirectory=\"${outputDir}\" ${customFlags} ${cleanFlag}")
-                break
-
-            default:
-                steps.error("Unknown UE5 build method: ${method}. Valid methods: Blueprint, Precompiled, Custom")
+        // One command for Blueprint-only and C++ projects: -Build compiles the
+        // game's C++ only when the project has a Source folder.
+        def args = [
+            "\"${engineRoot}\\Engine\\Build\\BatchFiles\\RunUAT.bat\"", 'BuildCookRun',
+            "-Project=\"${project}\"", '-NoP4',
+            "-TargetPlatform=${platform}", "-Platform=${platform}", "-ClientConfig=${buildConfig}",
+            '-Cook', '-Build', '-Stage', '-Pak', '-IoStore', '-Compressed', '-Package', '-Prereqs',
+            '-Archive', "-Archivedirectory=\"${outputDir}\""
+        ]
+        if (config.clean) {
+            args << '-Clean'
         }
+        if (config.extraFlags?.trim()) {
+            args << config.extraFlags.trim()
+        }
+
+        steps.bat(label: "Package UE5 project (${platform} ${buildConfig})", script: args.join(' '))
     }
 
     private void matchBuildId(String engineRoot, String projectDir) {
@@ -181,9 +159,10 @@ class UE5 implements Serializable {
     }
 
     def executeTest(Map params, Map ctx) {
+        // ue5.build() sets these; without it, resolve them like build does
         runTests(
-            engineRoot: ctx.engineRoot ?: params.UE5_ENGINE_ROOT,
-            project:    ctx.projectPath ?: params.UE5_PROJECT_PATH,
+            engineRoot: ctx.engineRoot ?: resolveEnginePath(params),
+            project:    ctx.projectPath ?: "${steps.env.WORKSPACE}\\${params.UE5_PROJECT_PATH}",
             mode:       params.UE5_TEST_MODE,
             testNames:  params.UE5_TEST_NAMES,
             testFilter: params.UE5_TEST_FILTER,
@@ -234,9 +213,10 @@ class UE5 implements Serializable {
         def buildConfig = config.config ?: 'Development'
         def platform = config.platform ?: 'Win64'
 
-        steps.log("Running tests: ${testCommand} in ${buildConfig} on ${platform}")
+        // The editor runs on the Windows agent whatever the target platform is
+        steps.log("Running tests: ${testCommand} in ${buildConfig} for ${platform}")
         def result = steps.bat(label: "Run UE5 Automation Tests",
-            script: "\"${engineRoot}\\Engine\\Binaries\\${platform}\\UnrealEditor-Cmd.exe\" " +
+            script: "\"${engineRoot}\\Engine\\Binaries\\Win64\\UnrealEditor-Cmd.exe\" " +
                     "\"${project}\" -stdout -fullstdlogoutput -buildmachine -nullrhi " +
                     "-unattended -NoPause -NoSplash -NoSound " +
                     "-ExecCmds=\"Automation ${testCommand};Quit\" " +
@@ -262,14 +242,27 @@ class UE5 implements Serializable {
         // Plain strings: the sandbox blocks groovy.xml.MarkupBuilder
         def lines = []
         lines.add('<?xml version="1.0" encoding="utf-8"?>')
-        lines.add('<testsuite' + attr('tests', j.succeeded + j.failed) + attr('failures', j.failed) +
+        def total = (j.succeeded ?: 0) + (j.succeededWithWarnings ?: 0) + (j.failed ?: 0)
+        lines.add('<testsuite' + attr('tests', total) + attr('failures', j.failed ?: 0) +
             attr('time', j.totalDuration) + '>')
         for (test in j.tests) {
             lines.add('  <testcase' + attr('name', test.testDisplayName) + attr('classname', test.fullTestPath) +
                 attr('status', test.state) + '>')
-            for (entry in test.entries) {
+            // Only errors fail a test; warnings and other entries go to system-out
+            def errors = (test.entries ?: []).findAll { it.event?.type == 'Error' }
+            def others = (test.entries ?: []).findAll { it.event?.type != 'Error' }
+            for (entry in errors) {
                 lines.add('    <failure' + attr('message', entry.event.message) + attr('type', entry.event.type) + '>' +
                     xmlEscape(entry.filename + ' ' + entry.lineNumber) + '</failure>')
+            }
+            if (!errors && test.state == 'Fail') {
+                lines.add('    <failure' + attr('message', 'Test failed') + attr('type', 'Fail') + '/>')
+            }
+            if (others) {
+                def text = others.collect { e ->
+                    (e.event?.type ?: 'Info') + ': ' + e.event?.message + ' (' + e.filename + ' ' + e.lineNumber + ')'
+                }.join('\n')
+                lines.add('    <system-out>' + xmlEscape(text) + '</system-out>')
             }
             lines.add('  </testcase>')
         }
@@ -297,10 +290,10 @@ class UE5 implements Serializable {
     def fixupRedirects(Map config) {
         def engineRoot = config.engineRoot
         def project = config.project
-        def platform = config.platform ?: 'Win64'
 
+        // The editor is always the Win64 build (config.platform is ignored)
         steps.bat(label: "Fix up redirectors in UE5 project",
-            script: "\"${engineRoot}\\Engine\\Binaries\\${platform}\\UnrealEditor.exe\" \"${project}\" " +
+            script: "\"${engineRoot}\\Engine\\Binaries\\Win64\\UnrealEditor.exe\" \"${project}\" " +
                     "-run=ResavePackages -fixupredirects -autocheckout -projectonly -unattended -stdout")
     }
 }

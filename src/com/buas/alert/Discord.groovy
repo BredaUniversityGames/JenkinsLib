@@ -39,12 +39,12 @@ class Discord implements Serializable {
         send(buildInfo, params.DISCORD_WEBHOOK)
 
         if (ctx.testResults) {
-            def testResults = new JsonSlurper().parseText(ctx.testResults)
+            def counts = testCounts(ctx.testResults)
             def reportInfo = [
-                succeeded: testResults.succeeded ?: 0,
-                failed:    testResults.failed ?: 0,
-                warnings:  testResults.succeededWithWarnings ?: 0,
-                total:     (testResults.succeeded ?: 0) + (testResults.failed ?: 0) + (testResults.succeededWithWarnings ?: 0),
+                succeeded: counts.succeeded,
+                failed:    counts.failed,
+                warnings:  counts.warnings,
+                total:     counts.succeeded + counts.failed + counts.warnings,
                 reportUrl: "${steps.env.BUILD_URL}testReport/",
                 jobName:   steps.env.JOB_BASE_NAME,
                 buildNum:  steps.env.BUILD_NUMBER
@@ -63,6 +63,21 @@ class Discord implements Serializable {
             ]
             sendReviewNotification(reviewInfo, params.DISCORD_WEBHOOK)
         }
+    }
+
+    /**
+     * Test counts from a UE5 test report (index.json), as plain integers.
+     * Parsed in @NonCPS so JsonSlurper's LazyMap, which Jenkins can't
+     * serialize, never stays in scope while a step (bat) runs.
+     */
+    @NonCPS
+    static Map testCounts(String json) {
+        def report = new JsonSlurper().parseText(json)
+        return [
+            succeeded: (report.succeeded ?: 0) as int,
+            failed:    (report.failed ?: 0) as int,
+            warnings:  (report.succeededWithWarnings ?: 0) as int
+        ]
     }
 
     def send(Map buildInfo, String webhook) {

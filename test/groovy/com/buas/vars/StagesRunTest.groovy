@@ -1,6 +1,5 @@
 package com.buas.vars
 
-import org.junit.Ignore
 import org.junit.Test
 
 /**
@@ -78,13 +77,53 @@ class StagesRunTest extends LibraryPipelineTest {
         assert stageNames().containsAll(['Matrix', 'Debug', 'Release'])
     }
 
-    @Ignore('Phase 3 (#5): alerts after a matrix lose the build info from the combinations')
     @Test
     void alertAfterMatrixKnowsTheBuildConfig() {
         runJenkinsfile('cmake-matrix-run.Jenkinsfile', CMAKE_PARAMS)
 
         def curl = batScripts().find { it.startsWith('curl -X POST') }
-        assert !curl.contains(' () Game')
+        assert curl.contains('Debug, Release (x64) Game has succeeded')
+        assert curl.contains('Revision: abc123')
+    }
+
+    @Test
+    void abortedBuildIsReportedAsAborted() {
+        batHandler = { Map args ->
+            if (args.script.contains('cmake --build')) throw new org.jenkinsci.plugins.workflow.steps.FlowInterruptedException()
+            args.returnStdout ? '' : 0
+        }
+        binding.setVariable('params', CMAKE_PARAMS)
+
+        try {
+            runScript('test/resources/jenkinsfiles/git-cmake-run.Jenkinsfile')
+            assert false, 'expected the build to stop'
+        } catch (InterruptedException e) {
+            // expected
+        }
+
+        assert binding.getVariable('currentBuild').result == 'ABORTED'
+        def curl = batScripts().find { it.startsWith('curl -X POST') }
+        assert curl?.contains('ABORTED')
+    }
+
+    @Test
+    void failedMatrixCombinationStillReachesTheAlert() {
+        batHandler = { Map args ->
+            if (args.script.contains('--config Release')) throw new Exception('compile error')
+            args.returnStdout ? '' : 0
+        }
+        binding.setVariable('params', CMAKE_PARAMS)
+
+        try {
+            runScript('test/resources/jenkinsfiles/cmake-matrix-run.Jenkinsfile')
+            assert false, 'expected the build to fail'
+        } catch (Exception e) {
+            assert e.message == 'compile error'
+        }
+
+        // Debug finished and is reported; Release failed before setting its config
+        def curl = batScripts().find { it.startsWith('curl -X POST') }
+        assert curl.contains('Debug (x64) Game has failed')
     }
 
     // ── settings ──

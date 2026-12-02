@@ -1,5 +1,6 @@
 package com.buas.deploy
 
+import com.buas.Errors
 import com.buas.Params
 
 /**
@@ -124,6 +125,10 @@ class Steam implements Serializable {
             steps.log("Trying to deploy to Steam without SteamGuard...")
             executeDeploy(credential, steamCmdPath, appManifest)
         } catch (err) {
+            // An aborted build must stop here, not ask for a Steam Guard code
+            if (Errors.isAbort(err)) {
+                throw err
+            }
             steps.log.error("Steam deploy failed. Insert Steam Guard Code...")
 
             def guardCode = null

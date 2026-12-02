@@ -3,7 +3,6 @@ package com.buas.vars
 import com.buas.ModuleRegistry
 import com.lesfurets.jenkins.unit.BasePipelineTest
 import org.junit.Before
-import org.junit.Ignore
 import org.junit.Test
 
 /**
@@ -78,7 +77,6 @@ class MatrixTest extends BasePipelineTest {
         matrix.call([PLATFORM: ['Win64']]) {}
     }
 
-    @Ignore('Phase 3 (#5): the docs say axis parameters are removed from the UI, but they are not')
     @Test
     void matrixDropsParametersControlledByAxes() {
         matrix.call([PLATFORM: ['Win64']]) {

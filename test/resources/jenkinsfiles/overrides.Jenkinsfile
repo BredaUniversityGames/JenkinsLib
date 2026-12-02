@@ -3,6 +3,6 @@
 
 stages {
     perforce.sync(P4_HOST: 'ssl:custom:1666')
-    // README suggests UE5_BUILD_CONFIG: 'Shipping' sets the default; today only *_CHOICES overrides work.
+    // A plain override picks a choice's default; *_CHOICES replaces the list
     ue5.build(UE5_BUILD_CONFIG: 'Shipping', UE5_BUILD_PLATFORM_CHOICES: ['Linux', 'Win64'])
 }

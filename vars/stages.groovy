@@ -47,6 +47,7 @@
  *   workspaceRoot  folder on the agent with one workspace per job (default 'C:\\Jenkins')
  */
 
+import com.buas.Errors
 import com.buas.ModuleRegistry
 import com.buas.Params
 import com.buas.Settings
@@ -138,7 +139,9 @@ def call(Map settings, Closure body) {
 
                 currentBuild.result = currentBuild.result ?: 'SUCCESS'
             } catch (err) {
-                currentBuild.result = currentBuild.result ?: 'FAILURE'
+                // Jenkins only marks an aborted build ABORTED after the
+                // pipeline ends; set it now so alerts report it correctly
+                currentBuild.result = Errors.isAbort(err) ? 'ABORTED' : (currentBuild.result ?: 'FAILURE')
                 throw err
             } finally {
                 def status = currentBuild.result ?: 'SUCCESS'
@@ -225,6 +228,7 @@ private boolean matchesCondition(Map mod, effectiveParams) {
 private void executeMatrix(Map matrixModule, List categoryOrder, Map ctx) {
     def combinations = matrixModule.combinations
     def innerModules = matrixModule.modules
+    def results = []
 
     stage('Matrix') {
         for (int i = 0; i < combinations.size(); i++) {
@@ -244,8 +248,47 @@ private void executeMatrix(Map matrixModule, List categoryOrder, Map ctx) {
                 def subDir = combo.values().collect { "${it}" }.join('\\')
                 comboCtx.outputDir = "${ctx.outputDir}\\${subDir}"
 
-                executeModulesByCategory(innerModules, categoryOrder, effectiveParams, comboCtx)
+                try {
+                    executeModulesByCategory(innerModules, categoryOrder, effectiveParams, comboCtx)
+                } finally {
+                    // Kept even when a combination fails, for the alerts
+                    results << comboCtx
+                    mergeMatrixResults(ctx, results)
+                }
             }
         }
+    }
+}
+
+/**
+ * Copies what the matrix combinations found back into the shared ctx, so
+ * alerts and modules after the matrix see it (each combination works on a
+ * copy). Build config and platform list every distinct value
+ * ("Debug, Release"); other values come from the last combination that set
+ * them. ctx.matrixResults keeps each combination's own ctx.
+ */
+@NonCPS
+private static void mergeMatrixResults(Map ctx, List results) {
+    def joined = ['buildConfig', 'buildPlatform']
+    def keys = []
+    results.each { r -> r.keySet().each { k -> if (!keys.contains(k)) keys << k } }
+    keys.removeAll(['outputDir', 'matrixResults'])
+
+    keys.each { key ->
+        def values = results.findAll { it[key] != null }.collect { it[key] }
+        if (!values) {
+            return
+        }
+        if (joined.contains(key)) {
+            ctx[key] = values.collect { it.toString() }.unique().join(', ')
+        } else {
+            ctx[key] = values.last()
+        }
+    }
+    ctx.matrixResults = results.collect { r ->
+        def copy = [:]
+        copy.putAll(r)
+        copy.remove('matrixResults')
+        copy
     }
 }

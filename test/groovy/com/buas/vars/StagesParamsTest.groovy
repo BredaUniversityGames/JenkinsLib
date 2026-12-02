@@ -28,9 +28,8 @@ class StagesParamsTest extends LibraryPipelineTest {
             'P4_FORCE_CLEAN:booleanParam',
             // github.version()
             'GH_CREDENTIALS_ID:credentials', 'GH_VERSION_BUMP:choice',
-            // matrix { ue5.build() }
-            'UE5_PROJECT_PATH:string', 'UE5_ENGINE_VERSION:string', 'UE5_BUILD_METHOD:choice',
-            'UE5_CUSTOM_FLAGS:string', 'UE5_BUILD_CONFIG:choice', 'UE5_BUILD_PLATFORM:choice',
+            // matrix { ue5.build() }: the axes (UE5_BUILD_CONFIG, UE5_BUILD_PLATFORM) aren't parameters
+            'UE5_PROJECT_PATH:string', 'UE5_ENGINE_VERSION:string', 'UE5_EXTRA_FLAGS:string',
             'UE5_MATCH_BUILD_ID:booleanParam', 'UE5_CLEAN_BUILD:booleanParam',
             // ue5.test()
             'UE5_TEST_MODE:choice', 'UE5_TEST_NAMES:string', 'UE5_TEST_FILTER:choice',
@@ -92,7 +91,7 @@ class StagesParamsTest extends LibraryPipelineTest {
 
         def byName = declaredParams.collectEntries { [(it.arguments.name): it.arguments] }
         assert byName.P4_HOST.defaultValue == 'ssl:custom:1666'
-        assert byName.UE5_BUILD_CONFIG.choices[0] == 'Development'   // choice lists ignore plain overrides
+        assert byName.UE5_BUILD_CONFIG.choices[0] == 'Shipping'   // a plain override picks the default
         assert byName.UE5_BUILD_PLATFORM.choices == ['Linux', 'Win64']
     }
 

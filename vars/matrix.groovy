@@ -54,7 +54,8 @@ def call(Map axes, Closure body) {
     // ── Collect params from inner modules (deduplicated) ──
     def collectedParams = []
     innerModules.each { mod -> collectedParams.addAll(mod.params ?: []) }
-    collectedParams = Params.unique(collectedParams)
+    // Axis values come from the matrix, so their parameters aren't shown
+    collectedParams = Params.unique(collectedParams).findAll { !axes.containsKey(it.arguments.name) }
 
     // ── Register a single meta-module for the orchestrator ──
     ModuleRegistry.register(

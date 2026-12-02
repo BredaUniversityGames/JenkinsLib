@@ -84,10 +84,32 @@ class ParamsTest {
     }
 
     @Test
-    void choiceIgnoresPlainOverride() {
-        // Phase 3 (#5) decides whether a plain override should pick the default
+    void choicePlainOverrideBecomesTheDefault() {
         def choice = params(CONFIG: 'Shipping').choice('CONFIG', ['Development', 'Shipping'], 'Config')
-        assert choice.arguments.choices == ['Development', 'Shipping']
+        assert choice.arguments.choices == ['Shipping', 'Development']
+    }
+
+    @Test
+    void choiceOverrideWinsOverPreviousValue() {
+        steps.params = [CONFIG: 'Test']
+        def choice = params(CONFIG: 'Shipping').choice('CONFIG', ['Development', 'Shipping', 'Test'], 'Config')
+        assert choice.arguments.choices == ['Shipping', 'Development', 'Test']
+    }
+
+    @Test
+    void choiceOverrideWorksWithChoicesOverride() {
+        def choice = params(PLATFORM: 'Linux', PLATFORM_CHOICES: ['Win64', 'Linux']).choice('PLATFORM', ['Win64'], 'Platform')
+        assert choice.arguments.choices == ['Linux', 'Win64']
+    }
+
+    @Test
+    void choiceOverrideThatIsNotAChoiceFails() {
+        try {
+            params(CONFIG: 'Shiping').choice('CONFIG', ['Development', 'Shipping'], 'Config')
+            assert false, 'expected an error'
+        } catch (StepsStub.StepError e) {
+            assert e.message == "CONFIG: 'Shiping' is not one of the choices: Development, Shipping"
+        }
     }
 
     @Test

@@ -12,8 +12,9 @@ package com.buas
  * or previous value of false or '' is kept.
  *
  * A choice parameter takes its list from an override named <NAME>_CHOICES
- * (e.g. UE5_BUILD_PLATFORM_CHOICES: ['Win64', 'Linux']) and moves the
- * previous build's value to the top, where Jenkins treats it as the default.
+ * (e.g. UE5_BUILD_PLATFORM_CHOICES: ['Win64', 'Linux']). Its default (the
+ * first choice for Jenkins) follows the same order: a plain override
+ * (UE5_BUILD_CONFIG: 'Shipping'), else the previous build's value.
  *
  * Each method returns a plain map; stages() turns the collected maps into
  * Jenkins parameters with Params.toJenkins().
@@ -55,9 +56,21 @@ class Params implements Serializable {
         return param('booleanParam', [name: name, defaultValue: value(name, fallback), description: description])
     }
 
+    /**
+     * A choice parameter. The first choice is Jenkins' default, so the
+     * override (or else the previous build's value) is moved to the top.
+     * An override that isn't one of the choices fails the build.
+     */
     Map choice(String name, List choices, String description) {
         def list = overrides[name + '_CHOICES'] ?: choices
-        return param('choice', [name: name, choices: reorderChoices(list, previous[name]), description: description])
+        def preferred = previous[name]
+        if (overrides[name] != null) {
+            preferred = overrides[name]
+            if (!list.contains(preferred)) {
+                steps.error("${name}: '${preferred}' is not one of the choices: ${list.join(', ')}")
+            }
+        }
+        return param('choice', [name: name, choices: reorderChoices(list, preferred), description: description])
     }
 
     /**
