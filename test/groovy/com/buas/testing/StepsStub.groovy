@@ -16,6 +16,12 @@ class StepsStub {
     List<Map> calls = []
     Map<String, Closure> handlers = [:]
 
+    /** Stands in for vars/log.groovy: log.warning(msg) and log.error(msg) are recorded in `calls`. */
+    final def log = new Expando(
+        warning: { String msg -> calls << [name: 'log.warning', args: [msg]] },
+        error:   { String msg -> calls << [name: 'log.error', args: [msg]] }
+    )
+
     def string(Map args)       { describable('string', args) }
     def choice(Map args)       { describable('choice', args) }
     def booleanParam(Map args) { describable('booleanParam', args) }

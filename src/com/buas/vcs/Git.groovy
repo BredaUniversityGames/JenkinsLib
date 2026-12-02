@@ -131,7 +131,9 @@ class Git implements Serializable {
 
         def content = ''
         steps.withEnv(NO_PROMPT_ENV) {
-            def tmpDir     = "${steps.env.TEMP}\\git_fetch_${steps.env.BUILD_NUMBER}"
+            // The workspace's own temp folder (<workspace>@tmp), so jobs on the
+            // same agent never share it (%TEMP%\git_fetch_<build> could collide)
+            def tmpDir     = "${steps.pwd(tmp: true)}\\git_fetch"
             def cloneCmd   = "@git clone --depth 1 --no-checkout -b ${branch} \"${url}\" \"${tmpDir}\" 2>nul"
             def showCmd    = "@cd /d \"${tmpDir}\" && git show HEAD:${path}"
             def cleanupCmd = "@cd /d \"%TEMP%\" && if exist \"${tmpDir}\" rmdir /s /q \"${tmpDir}\" 2>nul"

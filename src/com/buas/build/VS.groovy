@@ -83,12 +83,13 @@ class VS implements Serializable {
         def projectPath = config.projectPath
         def buildConfig = config.config ?: 'Debug'
         def platform = config.platform ?: 'x64'
-        def verbosity = config.verbosity ?: 'diagnostic'
+        // quiet, minimal, normal, detailed or diagnostic
+        def verbosity = config.verbosity ?: 'minimal'
         def outputDir = config.outputDir
 
         def outDirFlag = outputDir ? ";OutDir=${outputDir}\\${platform}\\" : ''
 
         steps.bat(label: "Compile VS project",
-            script: "CALL \"${msbuildPath}\" \"${projectPath}\" /t:build /p:Configuration=${buildConfig};Platform=${platform};verbosity=${verbosity}${outDirFlag}")
+            script: "CALL \"${msbuildPath}\" \"${projectPath}\" /t:build /p:Configuration=${buildConfig};Platform=${platform}${outDirFlag} -v:${verbosity}")
     }
 }
