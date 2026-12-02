@@ -20,6 +20,7 @@
  */
 
 import com.buas.ModuleRegistry
+import com.buas.Params
 
 def call(Map axes, Closure body) {
     // ── Validate axes ──
@@ -51,16 +52,9 @@ def call(Map axes, Closure body) {
     def combinations = cartesian(axes)
 
     // ── Collect params from inner modules (deduplicated) ──
-    def seen = [] as Set
     def collectedParams = []
-    innerModules.each { mod ->
-        (mod.params ?: []).each { p ->
-            def paramName = p.arguments?.name
-            if (paramName == null || seen.add(paramName)) {
-                collectedParams.add(p)
-            }
-        }
-    }
+    innerModules.each { mod -> collectedParams.addAll(mod.params ?: []) }
+    collectedParams = Params.unique(collectedParams)
 
     // ── Register a single meta-module for the orchestrator ──
     ModuleRegistry.register(

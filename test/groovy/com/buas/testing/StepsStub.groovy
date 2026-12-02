@@ -5,8 +5,8 @@ package com.buas.testing
  *
  * - `params` and `env` are plain maps the test can fill in.
  * - Parameter builders (string, choice, booleanParam, credentials) return
- *   [symbol: ..., arguments: [...]], the same shape matrix.groovy reads
- *   (`p.arguments?.name`) from Jenkins' UninstantiatedDescribable.
+ *   [symbol: ..., arguments: [...]], the same plain map Params builds, so
+ *   Params.toJenkins() output looks like its input.
  * - Every other step call is recorded in `calls` and returns null,
  *   unless a handler is registered in `handlers`.
  */

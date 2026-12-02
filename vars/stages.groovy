@@ -48,6 +48,7 @@
  */
 
 import com.buas.ModuleRegistry
+import com.buas.Params
 import com.buas.Settings
 
 def call(Closure body) {
@@ -76,13 +77,13 @@ def call(Map settings, Closure body) {
     modules.each { mod ->
         allParams.addAll(mod.params ?: [])
     }
-    allParams << booleanParam(name: 'REFRESH_PARAMETERS',
+    allParams << Params.param('booleanParam', [name: 'REFRESH_PARAMETERS',
                      defaultValue: false,
-                     description: 'Only refresh pipeline parameters (skip build)')
-    allParams << booleanParam(name: 'CLEAN_WORKSPACE',
+                     description: 'Only refresh pipeline parameters (skip build)'])
+    allParams << Params.param('booleanParam', [name: 'CLEAN_WORKSPACE',
                      defaultValue: params?.CLEAN_WORKSPACE != null ? params.CLEAN_WORKSPACE : true,
-                     description: 'Clean workspace after build')
-    properties([parameters(allParams)])
+                     description: 'Clean workspace after build'])
+    properties([parameters(Params.toJenkins(this, allParams))])
 
     if (params.REFRESH_PARAMETERS) {
         if (params.CLEAN_WORKSPACE) {
@@ -232,13 +233,14 @@ private void executeMatrix(Map matrixModule, List categoryOrder, Map ctx) {
 
             stage(comboLabel) {
                 // Merge axis values into params so modules read the correct values
-                def effectiveParams = new LinkedHashMap(params)
-                combo.each { key, value ->
-                    effectiveParams[key] = value
-                }
+                // (map literal + putAll: the sandbox blocks `new LinkedHashMap(map)`)
+                def effectiveParams = [:]
+                effectiveParams.putAll(params)
+                effectiveParams.putAll(combo)
 
                 // Clone context with a per-combination output directory
-                def comboCtx = new LinkedHashMap(ctx)
+                def comboCtx = [:]
+                comboCtx.putAll(ctx)
                 def subDir = combo.values().collect { "${it}" }.join('\\')
                 comboCtx.outputDir = "${ctx.outputDir}\\${subDir}"
 

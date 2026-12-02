@@ -15,6 +15,9 @@ package com.buas
  * (e.g. UE5_BUILD_PLATFORM_CHOICES: ['Win64', 'Linux']) and moves the
  * previous build's value to the top, where Jenkins treats it as the default.
  *
+ * Each method returns a plain map; stages() turns the collected maps into
+ * Jenkins parameters with Params.toJenkins().
+ *
  * Usage, in a module's pipelineParams(overrides):
  *   def p = new Params(steps, overrides)
  *   return [
@@ -44,29 +47,64 @@ class Params implements Serializable {
         return fallback
     }
 
-    def str(String name, String fallback, String description) {
-        return steps.string(name: name, defaultValue: value(name, fallback), description: description)
+    Map str(String name, String fallback, String description) {
+        return param('string', [name: name, defaultValue: value(name, fallback), description: description])
     }
 
-    def bool(String name, boolean fallback, String description) {
-        return steps.booleanParam(name: name, defaultValue: value(name, fallback), description: description)
+    Map bool(String name, boolean fallback, String description) {
+        return param('booleanParam', [name: name, defaultValue: value(name, fallback), description: description])
     }
 
-    def choice(String name, List choices, String description) {
+    Map choice(String name, List choices, String description) {
         def list = overrides[name + '_CHOICES'] ?: choices
-        return steps.choice(name: name, choices: reorderChoices(list, previous[name]), description: description)
+        return param('choice', [name: name, choices: reorderChoices(list, previous[name]), description: description])
     }
 
     /**
      * A credentials parameter. `required` is only passed to Jenkins when given,
      * so the parameter keeps Jenkins' own default otherwise.
      */
-    def cred(String name, String credentialType, String description, Boolean required = null) {
+    Map cred(String name, String credentialType, String description, Boolean required = null) {
         def args = [name: name, defaultValue: value(name, ''), credentialType: credentialType, description: description]
         if (required != null) {
             args.required = required
         }
-        return steps.credentials(args)
+        return param('credentials', args)
+    }
+
+    /**
+     * A parameter as a plain map: [symbol: 'string', arguments: [name: ..., ...]].
+     * `symbol` is the Jenkins step that builds it (string, booleanParam,
+     * choice, credentials). Modules and matrix can read the name without
+     * touching Jenkins objects, which the Groovy sandbox doesn't allow.
+     */
+    static Map param(String symbol, Map arguments) {
+        return [symbol: symbol, arguments: arguments]
+    }
+
+    /** Drops parameters whose name already appeared earlier in the list. */
+    @NonCPS
+    static List unique(List params) {
+        def seen = [] as Set
+        return params.findAll { seen.add(it.arguments.name) }
+    }
+
+    /**
+     * Turns parameter maps into Jenkins parameter definitions for
+     * properties([parameters(...)]). Duplicate names keep the first one.
+     */
+    static List toJenkins(steps, List params) {
+        def result = []
+        for (p in unique(params)) {
+            switch (p.symbol) {
+                case 'string':       result << steps.string(p.arguments); break
+                case 'booleanParam': result << steps.booleanParam(p.arguments); break
+                case 'choice':       result << steps.choice(p.arguments); break
+                case 'credentials':  result << steps.credentials(p.arguments); break
+                default: steps.error("Unknown parameter type '${p.symbol}' for ${p.arguments.name}")
+            }
+        }
+        return result
     }
 
     /** Moves `previous` to the top of `choices`, if it's one of them. */

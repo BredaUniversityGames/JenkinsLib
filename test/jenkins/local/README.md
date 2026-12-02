@@ -65,6 +65,7 @@ that executes while parameters are declared.
 | --- | --- |
 | `cmake-local` | Builds `test/jenkins/sample-cmake` end to end (Git, CMake matrix, CTest, Zip). Needs CMake, Ninja and Visual Studio. |
 | `all-modules` | Registers every module. Use with `-RefreshOnly`; it can't build. |
+| `sandbox-probe` | Calls library code that needs no tools or credentials (UE5 JUnit report, BuildId patch, engine detection) with sample data. |
 | `cmake`, `ue5`, `vs` | The Jenkinsfiles for the real server (`test/jenkins/`). Need real tools and credentials to build. |
 
 ## Finding sandbox blocks

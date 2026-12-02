@@ -67,6 +67,49 @@ class UE5Test {
         assert junit().@tests == '3'
     }
 
+    @Test
+    void xmlEscapeHandlesSpecialAndControlCharacters() {
+        assert UE5.xmlEscape('a<b>&"c\'') == 'a&lt;b&gt;&amp;&quot;c&apos;'
+        assert UE5.xmlEscape('bad\u0001char') == 'badchar'
+        assert UE5.xmlEscape(null) == ''
+    }
+
+    @Test
+    void junitStaysValidWithSpecialCharactersInMessages() {
+        def json = '{"succeeded":0,"failed":1,"totalDuration":1,"tests":[{"testDisplayName":"A<B>","fullTestPath":"G.A",' +
+            '"state":"Fail","entries":[{"event":{"type":"Error","message":"expected \\"x\\" & <y>"},"filename":"a.cpp","lineNumber":1}]}]}'
+        def suite = new XmlParser().parseText(ue5.getJUnitXMLFromJSON(json))
+        assert suite.testcase[0].@name == 'A<B>'
+        assert suite.testcase[0].failure[0].@message == 'expected "x" & <y>'
+    }
+
+    // ── engine detection ──
+
+    @Test
+    void detectsEnginesOnTheAgent() {
+        steps.handlers.node = { String label, Closure body ->
+            steps.env.UE5_ENGINE_ROOT = 'D:\\Epic'   // node variables exist only inside node()
+            body()
+        }
+        steps.handlers.powershell = { Map args -> '5.5\r\n5.4\r\n\r\n' }
+
+        def param = ue5.pipelineParams().find { it.arguments.name == 'UE5_ENGINE_VERSION' }
+
+        assert steps.callsTo('node')[0].args[0] == 'Windows'
+        assert steps.callsTo('libraryResource')[0].args[0] == 'powershell/ue5-list-engines.ps1'
+        assert param.symbol == 'choice'
+        assert param.arguments.choices == ['5.5', '5.4']
+        assert param.arguments.description.contains('D:\\Epic')
+    }
+
+    @Test
+    void engineVersionIsAStringWhenTheAgentHasNoEngineRoot() {
+        def param = ue5.pipelineParams().find { it.arguments.name == 'UE5_ENGINE_VERSION' }
+
+        assert param.symbol == 'string'
+        assert steps.callsTo('powershell').isEmpty()
+    }
+
     // ── build commands ──
 
     private String buildScript(Map config) {

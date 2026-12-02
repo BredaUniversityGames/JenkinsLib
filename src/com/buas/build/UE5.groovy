@@ -1,8 +1,9 @@
 package com.buas.build
 
 import com.buas.Params
+import com.buas.Scripts
+import com.buas.Settings
 import groovy.json.JsonSlurper
-import groovy.xml.MarkupBuilder
 
 /**
  * UE5 Build and Test module.
@@ -42,31 +43,33 @@ class UE5 implements Serializable {
     }
 
     private def engineVersionParam(Params p) {
-        def engineRoot = steps.env.UE5_ENGINE_ROOT
-        if (engineRoot) {
-            def versions = detectEngines(engineRoot)
-            if (versions) {
-                return p.choice('UE5_ENGINE_VERSION', versions, "Detected UE5 versions in ${engineRoot}")
-            }
+        def engines = detectEngines()
+        if (engines.versions) {
+            return p.choice('UE5_ENGINE_VERSION', engines.versions, "Detected UE5 versions in ${engines.root}")
         }
         return p.str('UE5_ENGINE_VERSION', '', 'UE5 engine version (e.g. 5.3). Set UE5_ENGINE_ROOT env var on the node.')
     }
 
+    /**
+     * The engine versions installed on an agent, from its UE5_ENGINE_ROOT
+     * node variable. Runs on the agent: the controller has neither.
+     */
+    private Map detectEngines() {
+        def root = null
+        def output = ''
+        steps.node(Settings.agent) {
+            root = steps.env.UE5_ENGINE_ROOT
+            if (root) {
+                output = Scripts.run(steps, 'ue5-list-engines.ps1', [:],
+                    label: 'Detect UE5 engine versions', returnStdout: true)
+            }
+        }
+        return [root: root, versions: parseLines(output)]
+    }
+
     @NonCPS
-    private static List detectEngines(String engineRoot) {
-        def root = new File(engineRoot)
-        if (!root.isDirectory()) { return [] }
-        return root.listFiles()
-            .findAll { dir ->
-                dir.isDirectory() &&
-                new File(dir, 'Engine\\Build\\BatchFiles\\RunUAT.bat').exists()
-            }
-            .collect { dir ->
-                def m = (dir.name =~ /^UE_?(.+)$/)
-                m.matches() ? m[0][1] : dir.name
-            }
-            .sort()
-            .reverse()
+    private static List parseLines(String output) {
+        return (output ?: '').split('\\r?\\n').collect { it.trim() }.findAll { it }
     }
 
     private String resolveEnginePath(Map params) {
@@ -172,33 +175,9 @@ class UE5 implements Serializable {
     }
 
     private void matchBuildId(String engineRoot, String projectDir) {
-        def escEngineRoot = engineRoot.replace("'", "''")
-        def escProjectDir = projectDir.replace("'", "''")
-
-        steps.powershell(label: 'Patch plugin BuildIds to match engine', script:
-            "\$engineRoot = '${escEngineRoot}'\n" +
-            "\$projectDir = '${escProjectDir}'\n" +
-            '''
-$ErrorActionPreference = 'Stop'
-$sourceFile = Join-Path $engineRoot 'Engine\\Plugins\\Animation\\LiveLink\\Binaries\\Win64\\UnrealEditor.modules'
-$sourceBuildId = (Get-Content $sourceFile -Raw | ConvertFrom-Json).BuildId
-Write-Output "Engine BuildId: $sourceBuildId"
-
-$count = 0
-Get-ChildItem -Path $projectDir -Recurse -Filter 'UnrealEditor.modules' |
-    Where-Object { $_.FullName -replace '\\\\','/' -match '.*/Plugins/.*/Binaries/Win64/UnrealEditor\\.modules' } |
-    ForEach-Object {
-        $file = $_.FullName
-        Set-ItemProperty -Path $file -Name IsReadOnly -Value $false
-        $data = Get-Content $file -Raw | ConvertFrom-Json
-        $data.BuildId = $sourceBuildId
-        $data | ConvertTo-Json -Compress | Set-Content $file -NoNewline
-        Write-Output "Patched: $file"
-        $count++
-    }
-
-Write-Output "Patched $count .modules file(s)"
-''')
+        Scripts.run(steps, 'ue5-match-build-id.ps1',
+            [UE5_ENGINE_DIR: engineRoot, UE5_PROJECT_DIR: projectDir],
+            label: 'Patch plugin BuildIds to match engine')
     }
 
     def executeTest(Map params, Map ctx) {
@@ -275,27 +254,44 @@ Write-Output "Patched $count .modules file(s)"
         return json
     }
 
+    /** Converts UE5's automation report (index.json) to a JUnit XML string. */
     @NonCPS
     def getJUnitXMLFromJSON(String jsonContent) {
         def j = new JsonSlurper().parseText(jsonContent)
 
-        def sw = new StringWriter()
-        def builder = new MarkupBuilder(sw)
-
-        builder.doubleQuotes = true
-        builder.mkp.xmlDeclaration version: "1.0", encoding: "utf-8"
-
-        builder.testsuite(tests: j.succeeded + j.failed, failures: j.failed, time: j.totalDuration) {
-            for (test in j.tests) {
-                builder.testcase(name: test.testDisplayName, classname: test.fullTestPath, status: test.state) {
-                    for (entry in test.entries) {
-                        builder.failure(message: entry.event.message, type: entry.event.type, entry.filename + " " + entry.lineNumber)
-                    }
-                }
+        // Plain strings: the sandbox blocks groovy.xml.MarkupBuilder
+        def lines = []
+        lines.add('<?xml version="1.0" encoding="utf-8"?>')
+        lines.add('<testsuite' + attr('tests', j.succeeded + j.failed) + attr('failures', j.failed) +
+            attr('time', j.totalDuration) + '>')
+        for (test in j.tests) {
+            lines.add('  <testcase' + attr('name', test.testDisplayName) + attr('classname', test.fullTestPath) +
+                attr('status', test.state) + '>')
+            for (entry in test.entries) {
+                lines.add('    <failure' + attr('message', entry.event.message) + attr('type', entry.event.type) + '>' +
+                    xmlEscape(entry.filename + ' ' + entry.lineNumber) + '</failure>')
             }
+            lines.add('  </testcase>')
         }
+        lines.add('</testsuite>')
+        return lines.join('\n') + '\n'
+    }
 
-        return sw.toString()
+    @NonCPS
+    private static String attr(String name, value) {
+        return ' ' + name + '="' + xmlEscape(value) + '"'
+    }
+
+    /** Escapes text for XML content and attributes; drops characters XML 1.0 can't hold. */
+    @NonCPS
+    static String xmlEscape(value) {
+        return (value == null ? '' : value.toString())
+            .replace('&', '&amp;')
+            .replace('<', '&lt;')
+            .replace('>', '&gt;')
+            .replace('"', '&quot;')
+            .replace("'", '&apos;')
+            .replaceAll('[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F]', '')
     }
 
     def fixupRedirects(Map config) {

@@ -21,7 +21,7 @@ class Git implements Serializable {
         return [
             p.str('GIT_REPO_URL', '', 'Git repository URL'),
             // listBranches already put the previous or overridden branch first
-            steps.choice(name: 'GIT_BRANCH', choices: branches, description: 'Git branch to build'),
+            Params.param('choice', [name: 'GIT_BRANCH', choices: branches, description: 'Git branch to build']),
             p.cred('GIT_CREDENTIALS_ID', 'com.cloudbees.plugins.credentials.common.StandardCredentials',
                 'Git credential (leave empty for public repos)', false)
         ]
