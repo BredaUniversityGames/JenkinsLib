@@ -2,7 +2,6 @@ package com.buas.build
 
 import com.buas.testing.StepsStub
 import org.junit.Before
-import org.junit.Ignore
 import org.junit.Test
 
 class UE5Test {
@@ -55,16 +54,24 @@ class UE5Test {
         assert failure.text() == 'Fail.cpp 7'
     }
 
-    @Ignore('Phase 3 (#5): warnings are reported as failures')
     @Test
     void warningsAreNotFailures() {
-        assert junit().testcase.find { it.@name == 'Warns' }.failure.isEmpty()
+        def warns = junit().testcase.find { it.@name == 'Warns' }
+        assert warns.failure.isEmpty()
+        assert warns.'system-out'[0].text() == 'Warning: careful (Warn.cpp 3)'
     }
 
-    @Ignore('Phase 3 (#5): tests that passed with warnings are not counted')
     @Test
     void suiteCountsAllTests() {
         assert junit().@tests == '3'
+        assert junit().@failures == '1'
+    }
+
+    @Test
+    void failedTestWithoutErrorEntriesStillFails() {
+        def json = '{"succeeded":0,"failed":1,"tests":[{"testDisplayName":"T","fullTestPath":"G.T","state":"Fail","entries":[]}]}'
+        def suite = new XmlParser().parseText(ue5.getJUnitXMLFromJSON(json))
+        assert suite.testcase[0].failure[0].@message == 'Test failed'
     }
 
     @Test
@@ -118,34 +125,62 @@ class UE5Test {
     }
 
     @Test
-    void blueprintBuildPackagesAndArchives() {
-        def script = buildScript(method: 'Blueprint', config: 'Shipping', platform: 'Win64')
+    void buildPackagesAndArchives() {
+        def script = buildScript(config: 'Shipping', platform: 'PS5')
 
-        assert script.startsWith('"C:\\UE\\UE_5.4\\Engine\\Build\\BatchFiles\\RunUAT.bat" BuildCookRun')
-        assert script.contains('-Project="C:\\ws\\Game.uproject"')
-        assert script.contains('-ClientConfig=Shipping')
-        assert script.contains('-Archivedirectory="C:\\ws\\Output"')
-        assert !script.contains('-Clean')
+        assert script == '"C:\\UE\\UE_5.4\\Engine\\Build\\BatchFiles\\RunUAT.bat" BuildCookRun ' +
+            '-Project="C:\\ws\\Game.uproject" -NoP4 -TargetPlatform=PS5 -Platform=PS5 -ClientConfig=Shipping ' +
+            '-Cook -Build -Stage -Pak -IoStore -Compressed -Package -Prereqs -Archive -Archivedirectory="C:\\ws\\Output"'
+    }
+
+    @Test
+    void buildDefaultsToWin64Development() {
+        def script = buildScript([:])
+        assert script.contains('-Platform=Win64')
+        assert script.contains('-ClientConfig=Development')
     }
 
     @Test
     void cleanBuildAddsCleanFlag() {
-        assert buildScript(method: 'Precompiled', clean: true).contains('-Clean')
+        assert buildScript(clean: true).contains(' -Clean')
+        assert !buildScript(clean: false).contains('-Clean')
     }
 
     @Test
-    void customBuildUsesCustomFlags() {
-        assert buildScript(method: 'Custom', customFlags: '-Cook -MyFlag').contains('-Cook -MyFlag')
+    void extraFlagsAreAddedToTheStandardOnes() {
+        def script = buildScript(extraFlags: ' -Allmaps -Distribution ')
+        assert script.endsWith('-Archivedirectory="C:\\ws\\Output" -Allmaps -Distribution')
+        assert script.contains('-Cook -Build')
     }
 
     @Test
-    void unknownBuildMethodFails() {
-        try {
-            buildScript(method: 'Magic')
-            assert false, 'expected an error'
-        } catch (StepsStub.StepError e) {
-            assert e.message.contains('Unknown UE5 build method: Magic')
-        }
+    void buildMethodParameterIsGone() {
+        def names = ue5.pipelineParams()*.arguments*.name
+        assert !names.contains('UE5_BUILD_METHOD')
+        assert !names.contains('UE5_CUSTOM_FLAGS')
+        assert names.contains('UE5_EXTRA_FLAGS')
+    }
+
+    // ── tests ──
+
+    @Test
+    void testsRunTheWin64EditorForEveryTargetPlatform() {
+        ue5.runAutomationCommand('RunAll Now', [engineRoot: 'C:\\UE\\UE_5.4', project: 'C:\\ws\\Game.uproject', platform: 'PS5'])
+
+        assert steps.callsTo('bat')[0].args[0].script.startsWith('"C:\\UE\\UE_5.4\\Engine\\Binaries\\Win64\\UnrealEditor-Cmd.exe"')
+    }
+
+    @Test
+    void testWithoutBuildResolvesTheEngineOnTheAgent() {
+        steps.env.UE5_ENGINE_ROOT = 'C:\\UE'
+        steps.env.WORKSPACE = 'C:\\ws'
+        steps.handlers.readFile = { Map args -> '{"succeeded":1,"failed":0,"tests":[]}' }
+        steps.handlers.bat = { Map args -> 0 }   // engine folder found, tests pass
+
+        ue5.executeTest([UE5_ENGINE_VERSION: '5.4', UE5_PROJECT_PATH: 'Game\\Game.uproject', UE5_TEST_MODE: 'RunAll'], [:])
+
+        def run = steps.callsTo('bat').collect { it.args[0].script }.find { it.contains('UnrealEditor-Cmd') }
+        assert run.startsWith('"C:\\UE\\UE_5.4\\Engine\\Binaries\\Win64\\UnrealEditor-Cmd.exe" "C:\\ws\\Game\\Game.uproject"')
     }
 
     // ── engine resolution ──

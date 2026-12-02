@@ -29,8 +29,8 @@ class StagesParamsTest extends LibraryPipelineTest {
             // github.version()
             'GH_CREDENTIALS_ID:credentials', 'GH_VERSION_BUMP:choice',
             // matrix { ue5.build() }
-            'UE5_PROJECT_PATH:string', 'UE5_ENGINE_VERSION:string', 'UE5_BUILD_METHOD:choice',
-            'UE5_CUSTOM_FLAGS:string', 'UE5_BUILD_CONFIG:choice', 'UE5_BUILD_PLATFORM:choice',
+            'UE5_PROJECT_PATH:string', 'UE5_ENGINE_VERSION:string',
+            'UE5_EXTRA_FLAGS:string', 'UE5_BUILD_CONFIG:choice', 'UE5_BUILD_PLATFORM:choice',
             'UE5_MATCH_BUILD_ID:booleanParam', 'UE5_CLEAN_BUILD:booleanParam',
             // ue5.test()
             'UE5_TEST_MODE:choice', 'UE5_TEST_NAMES:string', 'UE5_TEST_FILTER:choice',
