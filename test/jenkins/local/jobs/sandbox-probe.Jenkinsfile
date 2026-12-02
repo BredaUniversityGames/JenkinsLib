@@ -26,6 +26,12 @@ node('Windows') {
             junit testResults: 'Logs/UnitTestsReport/junit.xml', skipMarkingBuildUnstable: true
         }
 
+        stage('Errors.isAbort') {
+            if (com.buas.Errors.isAbort(new Exception('not an abort'))) {
+                error('a plain exception was seen as an abort')
+            }
+        }
+
         stage('UE5 match BuildId') {
             // A fake engine and project with one plugin
             writeFile file: 'Engine/Engine/Plugins/Animation/LiveLink/Binaries/Win64/UnrealEditor.modules',
